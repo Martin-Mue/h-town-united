@@ -2685,7 +2685,8 @@ const GamePage = () => {
   const bullOffNames: [string, string] = game.teams
     ? [game.teams[0].name, game.teams[1].name]
     : [game.players[0]?.name ?? "?", game.players[1]?.name ?? "?"];
-  const bullOffCameraAvailable = clubHasFeature(club?.plan_tier, "camera");
+  // With Autodarts the phone is not pointed at the board, so the phone camera can't measure the bull-off: pick by hand.
+  const bullOffCameraAvailable = clubHasFeature(club?.plan_tier, "camera") && !autodartsEnabled;
   const renderBullOffCamera = (req: { dartsRemaining: number; playerName: string; onCommit: (darts: DetectedDart[]) => void; onClose: () => void }) => (
     <ErrorBoundary label="Kamera">
       <Suspense fallback={<div className="flex justify-center py-4"><Loader2 className="w-5 h-5 animate-spin text-primary" /></div>}>
