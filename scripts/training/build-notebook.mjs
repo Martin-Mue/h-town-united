@@ -7,17 +7,20 @@ const md = (text) => ({ cell_type: "markdown", metadata: {}, source: toSource(te
 const code = (text) => ({ cell_type: "code", metadata: {}, execution_count: null, outputs: [], source: toSource(text) });
 
 const cells = [
-  md(String.raw`# DartSpot: Fine-Tuning des Dart-Erkennungsmodells (v11 – neu vermessene Spitzen, enge Gruppen)
+  md(String.raw`# DartSpot: Fine-Tuning des Dart-Erkennungsmodells (v12 – 248 neue Bilder vom 25./26.11.)
 
 Vorher in Colab: **Laufzeit → Laufzeittyp ändern → GPU (T4)**. Danach **Laufzeit → Alle ausführen** – ein Durchlauf, keine Zwischenschritte.
 
-Gestartet wird vom **aktuellen Modell** (das in der App läuft, v10): das Notebook sucht es in Google Drive unter DeepDarts-Dataset/dartspot_v10_best.pt, sonst dartspot_v4_best.pt / dartspot_tip_best.pt. Fehlt die Datei, bittet das Notebook um den Upload der best.pt vom letzten Training (Downloads). Das Original-Modell dient nur als Notnagel. "ALT" in den Messungen heißt: das aktuell laufende Modell. Hochladen musst du das Datenset (training-set-v11.zip).
+Gestartet wird vom **aktuellen Modell** (das in der App läuft, v11): das Notebook sucht es in Google Drive unter DeepDarts-Dataset/dartspot_v11_best.pt, sonst dartspot_v10_best.pt. Fehlt die Datei, bittet das Notebook um den Upload der best.pt vom letzten Training (Downloads). Das Original-Modell dient nur als Notnagel. "ALT" in den Messungen heißt: das aktuell laufende Modell. Hochladen musst du das Datenset (training-set-v12.zip) – oder es einmal in den Drive-Ordner DeepDarts-Dataset legen.
 
-Was in diesem Lauf (v11) anders ist:
-- **Alle Spitzen sind neu vermessen** (November 2026): jede Dartspitze sitzt jetzt am äußersten Ende der dünnen Nadel, an Draht- und Sektorgrenzen in 4,5-facher Vergrößerung nachgemessen. Die Labels der früheren Läufe lagen im Mittel etwa 12 Pixel (rund 5 mm) zu weit oben auf dem Schaft; das Modell hat diese Verschiebung mitgelernt. **Vorsicht beim Lesen der Zahlen:** das ALTE Modell wird jetzt an den neuen, genaueren Labels gemessen und sitzt systematisch etwas daneben – das ist erwartet. Entscheidend sind Median-Fehler und die Treffer innerhalb 8,5 / 17 mm.
-- **Enge Gruppen**: rund 215 Trainingsbilder haben zwei Darts, die sich auf unter 25 mm nahekommen; sie bekommen Zusatzkopien (weight-hard-samples.mjs), unter 15 mm doppelt. Dazu rekonstruierte dritte Darts aus sichtbarem Barrel und Nadelstück. Die Messung "dicht" zeigt, wie gut das Modell diese Paare trennt.
-- **Mehr Bilder**: 737 eigene Trainingsbilder (vorher rund 560) plus Zusatzkopien, Prüfbilder (val) 129; die Prüfbilder sind dieselben handgeprüften Bilder wie bei v10, die in keinem Lauf mittrainiert wurden.
-- Eine vierte Variante **D_plus_old** nimmt zusätzlich 248 ältere, aus 420-px-Ausschnitten umgerechnete Bilder mit (stark verzerrt, deshalb nur als Experiment).
+Was in diesem Lauf (v12) anders ist:
+- **248 neue Bilder** (Spiel-Runden vom 25. und 26.11.2026, jede Spitze von Hand am Nadelende geprüft). Trainingsbilder 918 (v11: 737) plus Zusatzkopien für Doppelring, Treble/Rand, links unten und enge Gruppen; dazu wie bei v11 die 248 älteren umgerechneten Bilder (nur Variante D_plus_old, die bei v11 gewonnen hat).
+- **Prüfbilder (val) 187**: die 129 von v11 plus 58 neue handgeprüfte, die kein Lauf je gesehen hat. Gemessen auf diesen 187 schafft das laufende v11: 83 % innerhalb 17 mm, enge Gruppen 75 %, Doppelring 81 %, Median 2,4 mm.
+- Die Labels sind dieselben neu vermessenen wie bei v11 (Nadelende), also kein Versatz mehr zwischen ALT und NEU.
+
+Aus dem v11-Lauf übernommen:
+- **Alle Spitzen sitzen am äußersten Ende der Nadel** (Neuvermessung November 2026).
+- **Enge Gruppen**: Bilder mit zwei Darts unter 25 mm Abstand bekommen Zusatzkopien, unter 15 mm doppelt. Die Messung "dicht" zeigt, wie gut das Modell diese Paare trennt.
 
 Was anders ist als beim ersten Versuch:
 - Die Bilder sind genau das, was die App dem Modell zeigt: das Board von oben entzerrt (20 oben), die vier Ecken sind echte Labels.
@@ -32,12 +35,12 @@ import os, shutil, zipfile
 
 drive.mount("/content/drive")
 DRIVE = "/content/drive/MyDrive/DeepDarts-Dataset/"
-# Neuestes Modell zuerst: v10 (Lauf vom 2.11.2026) ist das, was gerade in der App laeuft.
+# Neuestes Modell zuerst: v11 (Lauf vom 11./12.11.2026, Variante D_plus_old) ist das, was gerade in der App laeuft.
 # Davor: dartspot_tip_best.pt enthaelt v4 (so hiess die Datei, als v4 entstand), dartspot_v4_best.pt ist dieselbe Sicherung.
 # v5 bis v9 waren Laeufe ohne Verbesserung und werden NICHT genommen.
-# Neuere Laeufe sichern unter dartspot_v11_best.pt usw. und werden nur dann hier eingetragen, wenn sie in die App gehen.
-# v10 (2026-11-02) ist das Modell in der App; es steht an erster Stelle.
-CANDIDATES = [DRIVE + "dartspot_v10_best.pt", DRIVE + "dartspot_tip_best.pt", DRIVE + "dartspot_v4_best.pt"]
+# Neuere Laeufe sichern unter dartspot_v12_best.pt usw. und werden nur dann hier eingetragen, wenn sie in die App gehen.
+# v11 (2026-11-12) ist das Modell in der App; es steht an erster Stelle, v10 als Rueckfall.
+CANDIDATES = [DRIVE + "dartspot_v11_best.pt", DRIVE + "dartspot_v10_best.pt", DRIVE + "dartspot_tip_best.pt", DRIVE + "dartspot_v4_best.pt"]
 ORIGINAL_PT = DRIVE + "training_runs/dart_yolov8n/weights/best.pt"
 START_PT = next((p for p in CANDIDATES if os.path.exists(p)), None)
 if START_PT:
@@ -55,12 +58,12 @@ else:
         shutil.copy(ORIGINAL_PT, "/content/best.pt")
         print("ACHTUNG: Start vom ORIGINAL-Modell (nicht vom aktuellen Spitzen-Modell).")
 
-DRIVE_ZIP = DRIVE + "training-set-v11.zip"
+DRIVE_ZIP = DRIVE + "training-set-v12.zip"
 if os.path.exists(DRIVE_ZIP):
     zip_names = [DRIVE_ZIP]   # Kopie liegt schon in Drive: kein Upload noetig
     print("Datenset aus Drive:", DRIVE_ZIP)
 else:
-    print("Lade training-set-v11.zip hoch (Tipp: einmal in den Drive-Ordner DeepDarts-Dataset legen, dann entfaellt der Upload):")
+    print("Lade training-set-v12.zip hoch (Tipp: einmal in den Drive-Ordner DeepDarts-Dataset legen, dann entfaellt der Upload):")
     uploaded = files.upload()
     zip_names = [n for n in uploaded if n.lower().endswith(".zip")]
 assert zip_names, "Keine .zip hochgeladen"
@@ -229,7 +232,7 @@ Erzeugt best.onnx (800x800) des Gewinners. Nur ersetzen, wenn oben "JA" steht �
   code(String.raw`final = YOLO(win["path"])
 onnx_path = final.export(format="onnx", imgsz=800)
 print("ONNX:", onnx_path)
-shutil.copy(win["path"], "/content/drive/MyDrive/DeepDarts-Dataset/dartspot_v11_best.pt")  # Sicherung in Drive (die Vorgänger, auch v10, bleiben bewusst unberührt)
+shutil.copy(win["path"], "/content/drive/MyDrive/DeepDarts-Dataset/dartspot_v12_best.pt")  # Sicherung in Drive (die Vorgänger, auch v11, bleiben bewusst unberührt)
 from google.colab import files
 files.download(onnx_path)
 files.download(win["path"])`),
