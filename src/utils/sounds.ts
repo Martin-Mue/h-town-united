@@ -147,3 +147,24 @@ export function playWalkonSound() {
   }, 420);
   vibrate([40, 40, 40, 40, 40, 40, 150]);
 }
+
+/** Battleship: a shot into open water */
+export function playShipSplashSound() {
+  playTone(300, 0.12, "sine", 0.08);
+  setTimeout(() => playTone(180, 0.18, "sine", 0.06), 70);
+}
+
+/** Battleship: a hit */
+export function playShipHitSound() {
+  playTone(120, 0.18, "sawtooth", 0.14);
+  setTimeout(() => playTone(80, 0.25, "square", 0.1), 60);
+  vibrate(80);
+}
+
+/** Battleship: a ship goes down */
+export function playShipSunkSound() {
+  playTone(140, 0.2, "sawtooth", 0.14);
+  setTimeout(() => playTone(90, 0.3, "square", 0.12), 90);
+  setTimeout(() => playTone(55, 0.5, "sawtooth", 0.12), 200);
+  vibrate([120, 60, 160]);
+}

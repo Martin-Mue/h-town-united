@@ -9,7 +9,7 @@ import { BOT_LEVEL_RANGES, x01AimFor } from "@/utils/botPlayer";
 import { spreadForAverage, throwAimedDart } from "@/utils/botAim";
 import { SEGMENTS_CLOCKWISE } from "@/utils/dartboardGeometry";
 import {
-  CLOCK_TARGETS, roundTargetsFor, seaCell,
+  CLOCK_TARGETS, RING_LAYERS, allCells, cellMultiplier, cellNumber, roundTargetsFor, seaCell,
   type PartyState,
 } from "@/utils/partyGames";
 
@@ -27,24 +27,37 @@ export function partyBotSpread(level: BotLevel): number {
   return spreadForAverage((min + max) / 2);
 }
 
-/** Battleship: a number the bot fires at. It never shoots at its own ships and goes after the neighbours of a ship that is hit but not sunk yet. */
-function battleshipAim(state: PartyState, level: BotLevel, random: () => number): number {
+/**
+ * Battleship: a field the bot fires at. It never shoots at its own ships. It goes after the neighbours (along the ring
+ * and through the rings of the same number) of a ship that is hit but not sunk yet, then after numbers announced as
+ * hot, and otherwise fires into open water. It only uses what the whole table has seen.
+ */
+function battleshipAim(state: PartyState, level: BotLevel, random: () => number): PartyAim {
+  const { grid, bullSalvo } = state.options.battleship;
+  if (bullSalvo && random() < 0.12) return { base: 25, multiplier: 2 };
   const me = state.players[state.current];
   const mine = new Set(me.ships.flat());
-  const all = SEGMENTS_CLOCKWISE;
-  const unshot = all.filter((s) => !state.shots.includes(s));
-  const open = unshot.filter((s) => !mine.has(s));
-  const pool = open.length > 0 ? open : unshot.length > 0 ? unshot : [...all];
-  const lead: number[] = [];
-  for (const segment of state.shots) {
-    if (seaCell(state, segment) !== "hit") continue;
-    const at = all.indexOf(segment);
-    for (const neighbour of [all[(at + 1) % all.length], all[(at + all.length - 1) % all.length]]) {
-      if (pool.includes(neighbour)) lead.push(neighbour);
-    }
+  const all = allCells(grid);
+  const unshot = all.filter((c) => !state.shots.includes(c));
+  const open = unshot.filter((c) => !mine.has(c));
+  const pool = open.length > 0 ? open : unshot.length > 0 ? unshot : all;
+  const board = SEGMENTS_CLOCKWISE;
+  const lead: string[] = [];
+  for (const cell of state.shots) {
+    if (seaCell(state, cell) !== "hit") continue;
+    const at = board.indexOf(cellNumber(cell));
+    const layer = cell.replace(/^\d+/, "");
+    const near = [
+      `${board[(at + 1) % board.length]}${layer}`,
+      `${board[(at + board.length - 1) % board.length]}${layer}`,
+      ...(grid === "rings" ? RING_LAYERS.map((l) => `${cellNumber(cell)}${l}`) : []),
+    ];
+    for (const neighbour of near) if (pool.includes(neighbour)) lead.push(neighbour);
   }
-  const from = lead.length > 0 && random() < HUNT_CHANCE[level] ? lead : pool;
-  return from[Math.floor(random() * from.length)];
+  const hot = pool.filter((c) => state.hotNumbers.includes(cellNumber(c)));
+  const from = lead.length > 0 && random() < HUNT_CHANCE[level] ? lead : hot.length > 0 && random() < HUNT_CHANCE[level] ? hot : pool;
+  const cell = from[Math.floor(random() * from.length)];
+  return { base: cellNumber(cell), multiplier: cellMultiplier(cell) };
 }
 
 /** What the bot whose turn it is aims its next dart at. */
@@ -75,7 +88,7 @@ export function partyBotAim(state: PartyState, level: BotLevel, random: () => nu
       return { base, multiplier };
     }
     case "battleship":
-      return { base: battleshipAim(state, level, random), multiplier: 1 };
+      return battleshipAim(state, level, random);
     default: {
       // Killer: first the own number, then the number of the weakest other player still in.
       const zone = state.options.killerZone === "double" ? 2 : 1;

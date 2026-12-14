@@ -15,7 +15,8 @@ export type PartyMode = "clock" | "shanghai" | "halveIt" | "killer" | "battleshi
 export const PARTY_MODES: PartyMode[] = ["battleship", "killer", "bermuda", "gotcha", "shanghai", "halveIt", "clock"];
 
 export const DARTS_PER_TURN = 3;
-export const SHANGHAI_ROUNDS = 7;
+/** Shanghai: the full game runs through 1 to 20, the short ones stop at 10 or 7. */
+export const SHANGHAI_ROUND_CHOICES = [7, 10, 20] as const;
 export const HALVE_IT_START = 40;
 
 /** What a Halve-It or Bermuda round is thrown at. */
@@ -41,12 +42,48 @@ export const roundTargetsFor = (mode: PartyMode): HalveItTarget[] => (mode === "
 /** Around the Clock: 1 to 20 in order, then the bull. */
 export const CLOCK_TARGETS: number[] = [...Array.from({ length: 20 }, (_, i) => i + 1), 25];
 
-/** Battleship: every ship covers this many neighbouring numbers on the board. */
-export const BATTLESHIP_FLEET: number[] = [4, 3, 2];
+/** Battleship: what a "field" of the sea is. Numbers: the 20 numbers, any ring. Rings: every number three times, as single, double and treble. */
+export type SeaGrid = "numbers" | "rings";
+export type RingLayer = "S" | "D" | "T";
+export const RING_LAYERS: RingLayer[] = ["S", "D", "T"];
+
+export interface BattleshipOptions {
+  grid: SeaGrid;
+  /** Number and length of the ships, see fleetLengths. */
+  fleet: "small" | "normal" | "large";
+  /** A hit (or a sunk ship) gives the shooter more darts in the same turn. */
+  extraDarts: "off" | "hit" | "hitSunk";
+  /** The bull fires a salvo of random shots: outer bull one, bullseye three. */
+  bullSalvo: boolean;
+  /** Rings only: a miss on a number that still hides a ship in another ring is announced ("hot"). */
+  hints: boolean;
+  /** Everybody gets a random fleet, nobody has to hide one. */
+  autoFleet: boolean;
+}
+/** Steps from the plain game to the full one; the setup screen offers these first and the single settings behind "more". */
+export const BATTLESHIP_PRESETS: Record<"classic" | "rings" | "pro", BattleshipOptions> = {
+  classic: { grid: "numbers", fleet: "normal", extraDarts: "off", bullSalvo: false, hints: false, autoFleet: false },
+  rings: { grid: "rings", fleet: "normal", extraDarts: "hit", bullSalvo: false, hints: true, autoFleet: false },
+  pro: { grid: "rings", fleet: "large", extraDarts: "hitSunk", bullSalvo: true, hints: false, autoFleet: false },
+};
+/** The ship lengths of a fleet, in fields. A ring has three times the fields of the numbers and the double and treble are hard to hit, so the rings get longer ships. */
+export function fleetLengths(options: BattleshipOptions): number[] {
+  const byGrid = {
+    numbers: { small: [3, 2], normal: [4, 3, 2], large: [5, 4, 3, 2] },
+    rings: { small: [4, 3, 2], normal: [5, 4, 3, 2], large: [6, 5, 4, 3, 2] },
+  };
+  return byGrid[options.grid][options.fleet];
+}
+/** Most extra darts a turn can collect. */
+export const MAX_EXTRA_DARTS = 3;
 
 export const GOTCHA_TARGETS: number[] = [101, 201, 301, 501, 701, 1001];
 
 export interface PartyOptions {
+  /** Shanghai: how many numbers are played, from 1 up. */
+  shanghaiRounds: number;
+  /** Battleship: the variations. */
+  battleship: BattleshipOptions;
   /** Killer: lives per player. */
   lives: number;
   /** Killer: what counts as a hit on a number. "double" is the classic rule, "any" the easy one. */
@@ -56,7 +93,7 @@ export interface PartyOptions {
   /** Gotcha: how the target score has to be reached. */
   gotchaOut: Exclude<OutRule, "master">;
 }
-export const DEFAULT_PARTY_OPTIONS: PartyOptions = { lives: 3, killerZone: "double", gotchaTarget: 301, gotchaOut: "double" };
+export const DEFAULT_PARTY_OPTIONS: PartyOptions = { battleship: BATTLESHIP_PRESETS.classic, shanghaiRounds: 20, lives: 3, killerZone: "double", gotchaTarget: 301, gotchaOut: "double" };
 
 export interface PartyDart {
   /** The number hit: 1-20, 25 for the bull, 0 for a miss. */
@@ -81,8 +118,8 @@ export interface PartyPlayer {
   isKiller: boolean;
   /** Killer, Battleship: out of the game. */
   out: boolean;
-  /** Battleship: the hidden fleet, every ship is the list of numbers it covers. */
-  ships: number[][];
+  /** Battleship: the hidden fleet, every ship is the list of fields (see cellIdFor) it covers. */
+  ships: string[][];
   /** The darts of the turn in progress (or of the last finished one, until the next turn begins). */
   turnDarts: PartyDart[];
 }
@@ -90,10 +127,12 @@ export interface PartyPlayer {
 /** What the last dart did, for the screen to say so. */
 export type PartyEvent =
   | { kind: "miss" } // Battleship: nothing at sea there
-  | { kind: "hit"; segment: number }
-  | { kind: "sunk"; segment: number }
-  | { kind: "water"; segment: number }
-  | { kind: "again"; segment: number } // Battleship: that number was already shot at
+  | { kind: "hit"; cell: string }
+  | { kind: "sunk"; cell: string }
+  | { kind: "water"; cell: string }
+  | { kind: "near"; cell: string } // Battleship, rings: no ship there, but another ring of the same number hides one
+  | { kind: "again"; cell: string } // Battleship: that field was already shot at
+  | { kind: "salvo"; shots: number; hits: number; sunk: number } // Battleship: the bull fired at random
   | { kind: "bust" } // Gotcha
   | { kind: "gotcha"; names: string[] }; // Gotcha: these players were sent back to zero
 
@@ -114,8 +153,12 @@ export interface PartyState {
   lastTurnHalved: boolean;
   /** Shanghai: the game ended by a Shanghai (single, double and treble of the number in one turn). */
   wonByShanghai: boolean;
-  /** Battleship: the numbers that were shot at, in order. */
-  shots: number[];
+  /** Battleship: the fields that were shot at, in order. */
+  shots: string[];
+  /** Battleship, rings with hints: numbers announced as hot (a ship hides in another ring of it). */
+  hotNumbers: number[];
+  /** Battleship: darts won in this turn by hits, on top of the usual three. */
+  bonusDarts: number;
   /** What the last dart did (Battleship, Gotcha). */
   lastEvent: PartyEvent | null;
 }
@@ -139,23 +182,57 @@ export function drawKillerNumbers(count: number, random: () => number = Math.ran
   return pool.slice(0, count);
 }
 
-/** The `length` numbers a ship covers when it starts at `start`: that number and its neighbours clockwise on the board. */
-export function shipSegments(start: number, length: number): number[] {
-  const first = SEGMENTS_CLOCKWISE.indexOf(start);
-  return Array.from({ length }, (_, k) => SEGMENTS_CLOCKWISE[(first + k) % SEGMENTS_CLOCKWISE.length]);
+/** The id of a field of the sea: "20" on the numbers grid, "20S", "20D" or "20T" on the rings grid. */
+export function cellIdFor(grid: SeaGrid, number: number, multiplier: number): string {
+  if (grid === "numbers") return String(number);
+  return `${number}${multiplier === 3 ? "T" : multiplier === 2 ? "D" : "S"}`;
+}
+export const cellNumber = (cell: string): number => parseInt(cell, 10);
+/** "20" -> "20", "20T" -> "T20", "20D" -> "D20", "20S" -> "20". */
+export function cellLabel(cell: string): string {
+  const last = cell[cell.length - 1];
+  return last === "T" || last === "D" ? `${last}${cellNumber(cell)}` : String(cellNumber(cell));
+}
+/** The multiplier a dart needs to land on the field: aimed at by the bots, shown by the screen. */
+export const cellMultiplier = (cell: string): 1 | 2 | 3 => (cell.endsWith("T") ? 3 : cell.endsWith("D") ? 2 : 1);
+/** Every field of the sea, in board order. */
+export function allCells(grid: SeaGrid): string[] {
+  return SEGMENTS_CLOCKWISE.flatMap((n) => (grid === "numbers" ? [String(n)] : RING_LAYERS.map((layer) => `${n}${layer}`)));
 }
 
-/** A ship may be placed when none of its numbers is taken by another ship of the same fleet. */
-export const canPlaceShip = (fleet: number[][], segments: number[]): boolean =>
-  segments.every((s) => !fleet.some((ship) => ship.includes(s)));
+export type ShipDirection = "along" | "across";
+/** Across the rings a ship runs from the treble through the single to the double of one number. */
+const ACROSS_ORDER: RingLayer[] = ["T", "S", "D"];
 
-/** A fleet with every ship of BATTLESHIP_FLEET on a random free place. */
-export function randomFleet(random: () => number = Math.random): number[][] {
-  const fleet: number[][] = [];
-  for (const length of BATTLESHIP_FLEET) {
-    for (let tries = 0; tries < 200; tries++) {
-      const segments = shipSegments(SEGMENTS_CLOCKWISE[Math.floor(random() * SEGMENTS_CLOCKWISE.length)], length);
-      if (canPlaceShip(fleet, segments)) { fleet.push(segments); break; }
+/**
+ * The fields a ship covers when it starts at the number (in layer on the rings grid). Along: that field and its
+ * neighbours clockwise on the board, in the same ring. Across (rings only): through the rings of one number, treble,
+ * single, double. Null when the ship does not fit.
+ */
+export function shipCells(grid: SeaGrid, number: number, layer: RingLayer, length: number, direction: ShipDirection = "along"): string[] | null {
+  if (grid === "numbers" || direction === "along") {
+    const first = SEGMENTS_CLOCKWISE.indexOf(number);
+    return Array.from({ length }, (_, k) => cellIdFor(grid, SEGMENTS_CLOCKWISE[(first + k) % SEGMENTS_CLOCKWISE.length], layer === "T" ? 3 : layer === "D" ? 2 : 1));
+  }
+  const first = ACROSS_ORDER.indexOf(layer);
+  if (first + length > ACROSS_ORDER.length) return null;
+  return ACROSS_ORDER.slice(first, first + length).map((l) => `${number}${l}`);
+}
+
+/** A ship may be placed when none of its fields is taken by another ship of the same fleet. */
+export const canPlaceShip = (fleet: string[][], cells: string[] | null): cells is string[] =>
+  cells !== null && cells.every((c) => !fleet.some((ship) => ship.includes(c)));
+
+/** A fleet with every ship of the options on a random free place. */
+export function randomFleet(options: BattleshipOptions, random: () => number = Math.random): string[][] {
+  const fleet: string[][] = [];
+  for (const length of fleetLengths(options)) {
+    for (let tries = 0; tries < 400; tries++) {
+      const number = SEGMENTS_CLOCKWISE[Math.floor(random() * SEGMENTS_CLOCKWISE.length)];
+      const layer = RING_LAYERS[Math.floor(random() * RING_LAYERS.length)];
+      const direction: ShipDirection = options.grid === "rings" && length <= 3 && random() < 0.3 ? "across" : "along";
+      const cells = shipCells(options.grid, number, layer, length, direction);
+      if (canPlaceShip(fleet, cells)) { fleet.push(cells); break; }
     }
   }
   return fleet;
@@ -163,7 +240,7 @@ export function randomFleet(random: () => number = Math.random): number[][] {
 
 export interface PartySetup {
   /** Battleship: the fleet of every player; a player without one gets a random fleet (bots always do). */
-  fleets?: (number[][] | undefined)[];
+  fleets?: (string[][] | undefined)[];
   /** Which players are bots. */
   botLevels?: (BotLevel | undefined)[];
 }
@@ -183,7 +260,7 @@ export function createPartyGame(mode: PartyMode, names: string[], options: Party
       lives: mode === "killer" ? options.lives : 0,
       isKiller: false,
       out: false,
-      ships: mode === "battleship" ? (setup.fleets?.[i] ?? randomFleet(random)) : [],
+      ships: mode === "battleship" ? (setup.fleets?.[i] ?? randomFleet(options.battleship, random)) : [],
       turnDarts: [],
     })),
     current: 0,
@@ -194,13 +271,18 @@ export function createPartyGame(mode: PartyMode, names: string[], options: Party
     lastTurnHalved: false,
     wonByShanghai: false,
     shots: [],
+    hotNumbers: [],
+    bonusDarts: 0,
     lastEvent: null,
   };
 }
 
+/** Darts the player at the board throws in this turn: three, and the ones won by hits in Battleship. */
+export const turnLimit = (state: PartyState): number => DARTS_PER_TURN + state.bonusDarts;
+
 /** How many rounds a points game has; null for games that end when someone reaches the goal. */
-export function totalRounds(mode: PartyMode): number | null {
-  return mode === "shanghai" ? SHANGHAI_ROUNDS : mode === "halveIt" || mode === "bermuda" ? roundTargetsFor(mode).length : null;
+export function totalRounds(mode: PartyMode, options: PartyOptions = DEFAULT_PARTY_OPTIONS): number | null {
+  return mode === "shanghai" ? options.shanghaiRounds : mode === "halveIt" || mode === "bermuda" ? roundTargetsFor(mode).length : null;
 }
 
 const roundTargetHit = (target: HalveItTarget, dart: PartyDart): boolean =>
@@ -219,15 +301,15 @@ const highestScorers = (players: PartyPlayer[]): number[] => {
 };
 
 /** Battleship: a ship is sunk when every number it covers was shot at. */
-export const isShipSunk = (ship: number[], shots: number[]): boolean => ship.every((s) => shots.includes(s));
+export const isShipSunk = (ship: string[], shots: string[]): boolean => ship.every((c) => shots.includes(c));
 /** Battleship: how many ships of a player are still afloat. */
-export const shipsAfloat = (player: PartyPlayer, shots: number[]): number => player.ships.filter((ship) => !isShipSunk(ship, shots)).length;
+export const shipsAfloat = (player: PartyPlayer, shots: string[]): number => player.ships.filter((ship) => !isShipSunk(ship, shots)).length;
 
-/** What the public sees of one number on the board: open water, a shot into nothing, a hit, or a sunk ship. */
+/** What the public sees of one field of the sea: open water, a shot into nothing, a hit, or a sunk ship. */
 export type SeaCell = "water" | "miss" | "hit" | "sunk";
-export function seaCell(state: PartyState, segment: number): SeaCell {
-  if (!state.shots.includes(segment)) return "water";
-  const ships = state.players.flatMap((p) => p.ships.filter((ship) => ship.includes(segment)));
+export function seaCell(state: PartyState, cell: string): SeaCell {
+  if (!state.shots.includes(cell)) return "water";
+  const ships = state.players.flatMap((p) => p.ships.filter((ship) => ship.includes(cell)));
   if (ships.length === 0) return "miss";
   return ships.every((ship) => isShipSunk(ship, state.shots)) ? "sunk" : "hit";
 }
@@ -248,7 +330,7 @@ function endTurn(state: PartyState): void {
     if (next === 0) state.round += 1;
     if (!state.players[next].out) break;
   }
-  const rounds = totalRounds(state.mode);
+  const rounds = totalRounds(state.mode, state.options);
   if (rounds !== null && state.round >= rounds) {
     state.finished = true;
     state.winners = highestScorers(state.players);
@@ -256,19 +338,55 @@ function endTurn(state: PartyState): void {
   }
   state.current = next;
   state.dartsThisTurn = 0;
+  state.bonusDarts = 0;
 }
 
-/** Battleship: one dart. Every number that has a ship of anybody (the shooter's own too) is hit at once. */
-function shootAt(state: PartyState, dart: PartyDart): void {
-  const segment = dart.number >= 1 && dart.number <= 20 ? dart.number : 0;
-  if (segment === 0) { state.lastEvent = { kind: "miss" }; return; }
-  if (state.shots.includes(segment)) { state.lastEvent = { kind: "again", segment }; return; }
+type ShotResult = "water" | "hit" | "sunk" | "again";
+
+/** Battleship: fires at one field. Every ship of anybody on it (the shooter's own too) is hit at once. */
+function fireAt(state: PartyState, cell: string): ShotResult {
+  if (state.shots.includes(cell)) return "again";
+  state.shots = [...state.shots, cell];
+  const covering = state.players.flatMap((p) => p.ships.filter((ship) => ship.includes(cell)));
+  if (covering.length === 0) return "water";
+  return covering.some((ship) => isShipSunk(ship, state.shots)) ? "sunk" : "hit";
+}
+
+/** Battleship: one dart of the player at the board. */
+function shootAt(state: PartyState, dart: PartyDart, random: () => number): void {
   const aliveBefore = state.players.map((p, i) => (p.out ? -1 : i)).filter((i) => i >= 0);
-  state.shots = [...state.shots, segment];
-  const covering = state.players.flatMap((p) => p.ships.filter((ship) => ship.includes(segment)));
-  state.lastEvent = covering.length === 0 ? { kind: "water", segment }
-    : covering.some((ship) => isShipSunk(ship, state.shots)) ? { kind: "sunk", segment }
-    : { kind: "hit", segment };
+  const { grid, extraDarts, bullSalvo, hints } = state.options.battleship;
+  const shooter = state.players[state.current];
+
+  if (dart.number === 25 && bullSalvo) {
+    // The bull fires at random fields, never at the ones of the shooter's own fleet.
+    const mine = new Set(shooter.ships.flat());
+    const open = allCells(grid).filter((c) => !state.shots.includes(c) && !mine.has(c));
+    let hits = 0, sunk = 0, fired = 0;
+    for (let k = 0; k < (dart.multiplier === 2 ? 3 : 1) && open.length > 0; k++) {
+      const result = fireAt(state, open.splice(Math.floor(random() * open.length), 1)[0]);
+      fired++;
+      if (result === "hit") hits++;
+      if (result === "sunk") { hits++; sunk++; }
+    }
+    state.lastEvent = { kind: "salvo", shots: fired, hits, sunk };
+  } else if (dart.number < 1 || dart.number > 20) {
+    state.lastEvent = { kind: "miss" };
+    return;
+  } else {
+    const cell = cellIdFor(grid, dart.number, dart.multiplier);
+    const result = fireAt(state, cell);
+    if (result === "again") { state.lastEvent = { kind: "again", cell }; return; }
+    const near = result === "water" && hints && grid === "rings" &&
+      state.players.some((p) => p.ships.some((ship) => ship.some((c) => cellNumber(c) === dart.number && !state.shots.includes(c))));
+    if (near && !state.hotNumbers.includes(dart.number)) state.hotNumbers = [...state.hotNumbers, dart.number];
+    state.lastEvent = { kind: near ? "near" : result, cell };
+    if (extraDarts !== "off" && (result === "hit" || result === "sunk")) {
+      const won = result === "sunk" && extraDarts === "hitSunk" ? 2 : 1;
+      state.bonusDarts = Math.min(MAX_EXTRA_DARTS, state.bonusDarts + won);
+    }
+  }
+
   for (const p of state.players) {
     if (!p.out && p.ships.length > 0 && shipsAfloat(p, state.shots) === 0) p.out = true;
   }
@@ -284,7 +402,7 @@ function shootAt(state: PartyState, dart: PartyDart): void {
  * Applies one dart of the player whose turn it is and returns the new state.
  * The turn passes on by itself after three darts; a finished game is returned unchanged.
  */
-export function applyPartyDart(previous: PartyState, baseValue: number, multiplier: number): PartyState {
+export function applyPartyDart(previous: PartyState, baseValue: number, multiplier: number, random: () => number = Math.random): PartyState {
   if (previous.finished) return previous;
   const state: PartyState = { ...previous, players: previous.players.map((p) => ({ ...p, turnDarts: [...p.turnDarts] })), lastTurnHalved: false, lastEvent: null };
   const dart = toPartyDart(baseValue, multiplier);
@@ -336,7 +454,7 @@ export function applyPartyDart(previous: PartyState, baseValue: number, multipli
       }
     }
   } else if (state.mode === "battleship") {
-    shootAt(state, dart);
+    shootAt(state, dart, random);
     if (state.finished) return state;
     // A player who sank their own last ship is out: the turn ends right there.
     if (player.out) {
@@ -370,7 +488,7 @@ export function applyPartyDart(previous: PartyState, baseValue: number, multipli
     }
   }
 
-  if (state.dartsThisTurn >= DARTS_PER_TURN) endTurn(state);
+  if (state.dartsThisTurn >= turnLimit(state)) endTurn(state);
   return state;
 }
 
@@ -379,7 +497,7 @@ export function passPartyTurn(previous: PartyState): PartyState {
   let state = previous;
   const thrower = previous.current;
   const round = previous.round;
-  for (let i = previous.dartsThisTurn; i < DARTS_PER_TURN; i++) {
+  for (let i = previous.dartsThisTurn; i < turnLimit(previous); i++) {
     if (state.finished || state.current !== thrower || state.round !== round) break;
     state = applyPartyDart(state, 0, 1);
   }
@@ -405,7 +523,7 @@ export function currentPartyTarget(state: PartyState): PartyTarget {
     const target = CLOCK_TARGETS[Math.min(player.progress, CLOCK_TARGETS.length - 1)];
     return target === 25 ? { kind: "bull" } : { kind: "number", value: target };
   }
-  if (state.mode === "shanghai") return { kind: "number", value: Math.min(state.round, SHANGHAI_ROUNDS - 1) + 1 };
+  if (state.mode === "shanghai") return { kind: "number", value: Math.min(state.round, state.options.shanghaiRounds - 1) + 1 };
   if (state.mode === "halveIt" || state.mode === "bermuda") {
     const targets = roundTargetsFor(state.mode);
     return targets[Math.min(state.round, targets.length - 1)];

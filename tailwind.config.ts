@@ -122,6 +122,38 @@ export default {
           "60%": { opacity: "1", transform: "scale(0.92)" },
           "100%": { opacity: "1", transform: "scale(1)" },
         },
+        // Battleship: a hit flares up red, a sunk ship flares bigger, a splash spreads like a ripple, a hot number glows amber
+        "ship-hit": {
+          "0%": { transform: "scale(1)", boxShadow: "0 0 0 0 hsl(var(--destructive) / 0.9)" },
+          "35%": { transform: "scale(1.55)" },
+          "100%": { transform: "scale(1)", boxShadow: "0 0 0 16px hsl(var(--destructive) / 0)" },
+        },
+        "ship-sunk": {
+          "0%": { transform: "scale(1) rotate(0)", boxShadow: "0 0 0 0 hsl(var(--destructive) / 1)" },
+          "25%": { transform: "scale(1.9) rotate(-8deg)" },
+          "50%": { transform: "scale(1.3) rotate(6deg)" },
+          "100%": { transform: "scale(1) rotate(0)", boxShadow: "0 0 0 26px hsl(var(--destructive) / 0)" },
+        },
+        "ship-splash": {
+          "0%": { transform: "scale(1)", boxShadow: "0 0 0 0 hsl(var(--primary) / 0.8)" },
+          "100%": { transform: "scale(1)", boxShadow: "0 0 0 18px hsl(var(--primary) / 0)" },
+        },
+        "ship-near": {
+          "0%, 100%": { transform: "scale(1)", boxShadow: "0 0 0 0 hsl(var(--accent) / 0.9)" },
+          "50%": { transform: "scale(1.35)", boxShadow: "0 0 0 10px hsl(var(--accent) / 0)" },
+        },
+        "ship-shake": {
+          "0%, 100%": { transform: "translateX(0)" },
+          "20%": { transform: "translateX(-5px)" },
+          "40%": { transform: "translateX(5px)" },
+          "60%": { transform: "translateX(-3px)" },
+          "80%": { transform: "translateX(3px)" },
+        },
+        "banner-pop": {
+          "0%": { opacity: "0", transform: "scale(0.8)" },
+          "60%": { opacity: "1", transform: "scale(1.06)" },
+          "100%": { opacity: "1", transform: "scale(1)" },
+        },
       },
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
@@ -134,6 +166,12 @@ export default {
         "engrave-in": "engrave-in 1.2s ease-out 1s both",
         "confetti-fall": "confetti-fall linear forwards",
         "dart-pop": "dart-pop 0.35s ease-out both",
+        "ship-hit": "ship-hit 0.7s ease-out both",
+        "ship-sunk": "ship-sunk 1.1s ease-out both",
+        "ship-splash": "ship-splash 0.8s ease-out both",
+        "ship-near": "ship-near 1s ease-in-out 2",
+        "ship-shake": "ship-shake 0.45s ease-in-out both",
+        "banner-pop": "banner-pop 0.35s ease-out both",
       },
     },
   },

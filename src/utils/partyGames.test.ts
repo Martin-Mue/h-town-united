@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
-  applyPartyDart, canPlaceShip, createPartyGame, currentPartyTarget, drawKillerNumbers, passPartyTurn, randomFleet, seaCell, shipSegments, shipsAfloat, toPartyDart, totalRounds, BATTLESHIP_FLEET,
-  CLOCK_TARGETS, DEFAULT_PARTY_OPTIONS, HALVE_IT_START, HALVE_IT_TARGETS, SHANGHAI_ROUNDS, type PartyState,
+  allCells, applyPartyDart, canPlaceShip, cellLabel, createPartyGame, currentPartyTarget, drawKillerNumbers, fleetLengths, passPartyTurn, randomFleet, seaCell, shipCells, shipsAfloat, toPartyDart, totalRounds, turnLimit, BATTLESHIP_PRESETS,
+  CLOCK_TARGETS, DEFAULT_PARTY_OPTIONS, HALVE_IT_START, HALVE_IT_TARGETS, type PartyState,
 } from "./partyGames";
 
 /** Throws a list of [number, multiplier] darts one after the other. */
@@ -72,9 +72,14 @@ describe("Shanghai", () => {
     expect(s.wonByShanghai).toBe(true);
   });
 
-  it("ends after seven rounds with the highest score, shared when level", () => {
-    let s = createPartyGame("shanghai", ["A", "B"]);
-    for (let round = 1; round <= SHANGHAI_ROUNDS; round++) s = play(s, [[round, 1], miss, miss, [round, 1], miss, miss]);
+  it("plays 1 to 20 by default", () => {
+    expect(totalRounds("shanghai")).toBe(20);
+    expect(createPartyGame("shanghai", ["A", "B"]).options.shanghaiRounds).toBe(20);
+  });
+
+  it("ends after the chosen rounds (the short game has seven) with the highest score, shared when level", () => {
+    let s = createPartyGame("shanghai", ["A", "B"], { ...DEFAULT_PARTY_OPTIONS, shanghaiRounds: 7 });
+    for (let round = 1; round <= 7; round++) s = play(s, [[round, 1], miss, miss, [round, 1], miss, miss]);
     expect(s.finished).toBe(true);
     expect(s.winners).toEqual([0, 1]);
     expect(s.players[0].score).toBe(28);
@@ -156,52 +161,65 @@ describe("Killer", () => {
 });
 
 describe("Battleship", () => {
+  const classic = DEFAULT_PARTY_OPTIONS;
+  const rings = { ...DEFAULT_PARTY_OPTIONS, battleship: BATTLESHIP_PRESETS.rings };
   // A has the ship 20-1-18 and 4-13, B has 6-10-15.
-  const fleets = [[[20, 1, 18], [4, 13]], [[6, 10, 15]]];
-  const start = () => createPartyGame("battleship", ["A", "B"], DEFAULT_PARTY_OPTIONS, Math.random, { fleets });
+  const fleets = [[["20", "1", "18"], ["4", "13"]], [["6", "10", "15"]]];
+  const start = (options = classic, f: string[][][] = fleets) => createPartyGame("battleship", ["A", "B"], options, Math.random, { fleets: f });
 
-  it("a ship covers neighbouring numbers of the board, clockwise", () => {
-    expect(shipSegments(20, 3)).toEqual([20, 1, 18]);
-    expect(shipSegments(5, 3)).toEqual([5, 20, 1]);
-    expect(canPlaceShip([[20, 1]], shipSegments(18, 2))).toBe(true);
-    expect(canPlaceShip([[20, 1]], shipSegments(5, 3))).toBe(false);
+  it("a ship covers neighbouring numbers of the board, clockwise, in the chosen ring or across the rings", () => {
+    expect(shipCells("numbers", 20, "S", 3)).toEqual(["20", "1", "18"]);
+    expect(shipCells("numbers", 5, "S", 3)).toEqual(["5", "20", "1"]);
+    expect(shipCells("rings", 20, "T", 3)).toEqual(["20T", "1T", "18T"]);
+    expect(shipCells("rings", 20, "T", 3, "across")).toEqual(["20T", "20S", "20D"]);
+    expect(shipCells("rings", 20, "S", 2, "across")).toEqual(["20S", "20D"]);
+    expect(shipCells("rings", 20, "D", 2, "across")).toBeNull();
+    expect(canPlaceShip([["20", "1"]], shipCells("numbers", 18, "S", 2))).toBe(true);
+    expect(canPlaceShip([["20", "1"]], shipCells("numbers", 5, "S", 3))).toBe(false);
   });
 
-  it("a random fleet has every ship on free numbers", () => {
-    for (let i = 0; i < 50; i++) {
-      const fleet = randomFleet();
-      expect(fleet.map((s) => s.length)).toEqual(BATTLESHIP_FLEET);
-      expect(new Set(fleet.flat()).size).toBe(BATTLESHIP_FLEET.reduce((a, b) => a + b, 0));
+  it("names fields like the board does", () => {
+    expect([cellLabel("20"), cellLabel("20S"), cellLabel("20T"), cellLabel("7D")]).toEqual(["20", "20", "T20", "D7"]);
+    expect(allCells("numbers")).toHaveLength(20);
+    expect(allCells("rings")).toHaveLength(60);
+  });
+
+  it("a random fleet has every ship of the fleet on free fields, whatever the variant", () => {
+    for (const preset of Object.values(BATTLESHIP_PRESETS)) {
+      for (let i = 0; i < 40; i++) {
+        const fleet = randomFleet(preset);
+        expect(fleet.map((ship) => ship.length)).toEqual(fleetLengths(preset));
+        expect(new Set(fleet.flat()).size).toBe(fleetLengths(preset).reduce((x, y) => x + y, 0));
+      }
     }
   });
 
   it("reports water, a hit and a sunk ship, and a number can be shot at only once", () => {
     let s = applyPartyDart(start(), 3, 1);
-    expect(s.lastEvent).toEqual({ kind: "water", segment: 3 });
-    s = applyPartyDart(s, 6, 3);
-    expect(s.lastEvent).toEqual({ kind: "hit", segment: 6 });
-    expect(seaCell(s, 6)).toBe("hit");
-    s = applyPartyDart(s, 6, 1); // third dart: wasted, 6 was shot at already
-    expect(s.lastEvent).toEqual({ kind: "again", segment: 6 });
-    expect(s.shots).toEqual([3, 6]);
+    expect(s.lastEvent).toEqual({ kind: "water", cell: "3" });
+    s = applyPartyDart(s, 6, 3); // on the numbers grid the ring does not matter
+    expect(s.lastEvent).toEqual({ kind: "hit", cell: "6" });
+    expect(seaCell(s, "6")).toBe("hit");
+    s = applyPartyDart(s, 6, 1);
+    expect(s.lastEvent).toEqual({ kind: "again", cell: "6" });
+    expect(s.shots).toEqual(["3", "6"]);
     s = play(s, [[10, 1]]);
     expect(s.players[1].out).toBe(false);
     s = play(s, [[15, 2]]);
     expect(s.players[1].out).toBe(true);
   });
 
-  it("a ship goes down when all its numbers were hit, and the last player with a ship wins", () => {
+  it("a ship goes down when all its fields were hit, and the last player with a ship wins", () => {
     const s = play(start(), [[6, 1], [10, 1], [15, 1]]);
-    expect(s.lastEvent).toEqual({ kind: "sunk", segment: 15 });
-    expect(seaCell(s, 10)).toBe("sunk");
+    expect(s.lastEvent).toEqual({ kind: "sunk", cell: "15" });
+    expect(seaCell(s, "10")).toBe("sunk");
     expect(s.finished).toBe(true);
     expect(s.winners).toEqual([0]);
-    expect(s.players[1].out).toBe(true);
   });
 
-  it("hits on the own ship count against the shooter and a bust fleet takes the turn away", () => {
+  it("hits on the own ship count against the shooter", () => {
     let s = play(start(), [[4, 1], [13, 1], miss]);
-    expect(shipsAfloat(s.players[0], s.shots)).toBe(2 - 1);
+    expect(shipsAfloat(s.players[0], s.shots)).toBe(1);
     expect(s.current).toBe(1);
     s = play(s, [[20, 1], [1, 1], [18, 1]]);
     expect(s.finished).toBe(true);
@@ -209,10 +227,49 @@ describe("Battleship", () => {
   });
 
   it("when the last ships of everybody sink with one dart nobody wins alone", () => {
-    const shared = createPartyGame("battleship", ["A", "B"], DEFAULT_PARTY_OPTIONS, Math.random, { fleets: [[[20]], [[20]]] });
-    const s = applyPartyDart(shared, 20, 1);
+    const s = applyPartyDart(start(classic, [[["20"]], [["20"]]]), 20, 1);
     expect(s.finished).toBe(true);
     expect(s.winners).toEqual([0, 1]);
+  });
+
+  it("with rings only the exact ring hits, and a hint says a ship hides in another ring of that number", () => {
+    const ringFleets = [[["20T", "1T"]], [["5D", "12S"]]];
+    let s = applyPartyDart(start(rings, ringFleets), 20, 1); // single 20: the ship lies in the treble
+    expect(s.lastEvent).toEqual({ kind: "near", cell: "20S" });
+    expect(s.hotNumbers).toEqual([20]);
+    expect(seaCell(s, "20S")).toBe("miss");
+    s = applyPartyDart(s, 20, 3);
+    expect(s.lastEvent).toEqual({ kind: "hit", cell: "20T" });
+    s = applyPartyDart(s, 5, 2);
+    expect(s.lastEvent).toEqual({ kind: "hit", cell: "5D" });
+    const quiet = start({ ...rings, battleship: { ...BATTLESHIP_PRESETS.rings, hints: false } }, ringFleets);
+    expect(applyPartyDart(quiet, 20, 1).lastEvent).toEqual({ kind: "water", cell: "20S" });
+  });
+
+  it("a hit wins extra darts up to the limit, a sunk ship more when set so", () => {
+    const set = (extraDarts: "off" | "hit" | "hitSunk") => start({ ...classic, battleship: { ...BATTLESHIP_PRESETS.classic, extraDarts } });
+    expect(turnLimit(applyPartyDart(set("off"), 6, 1))).toBe(3);
+    let s = applyPartyDart(set("hit"), 6, 1);
+    expect(turnLimit(s)).toBe(4);
+    s = play(s, [miss, miss]);
+    expect(s.current).toBe(0); // still A's turn: the fourth dart is to come
+    s = applyPartyDart(s, 0, 1);
+    expect(s.current).toBe(1);
+    expect(turnLimit(s)).toBe(3);
+    s = play(set("hitSunk"), [[6, 1], [10, 1], [15, 1]]);
+    expect(s.finished).toBe(true);
+    let t = start({ ...classic, battleship: { ...BATTLESHIP_PRESETS.classic, extraDarts: "hitSunk" } }, [[["4", "13"]], [["6"], ["10"], ["15"]]]);
+    t = applyPartyDart(t, 6, 1); // sunk at once: two extra darts
+    expect(turnLimit(t)).toBe(5);
+  });
+
+  it("the bull fires a salvo at random fields when switched on, never at the shooter's own", () => {
+    const salvo = { ...classic, battleship: { ...BATTLESHIP_PRESETS.classic, bullSalvo: true } };
+    const s = applyPartyDart(start(salvo), 50, 1, () => 0);
+    expect(s.shots).toHaveLength(3);
+    for (const own of ["20", "1", "18", "4", "13"]) expect(s.shots).not.toContain(own);
+    expect(s.lastEvent).toMatchObject({ kind: "salvo", shots: 3 });
+    expect(applyPartyDart(start(), 50, 1).lastEvent).toEqual({ kind: "miss" });
   });
 });
 
@@ -262,7 +319,7 @@ describe("Gotcha", () => {
   });
 
   it("a bust throws the whole turn away and ends it", () => {
-    let s = play(start(), [[20, 3], [20, 3]]); // 120 > 101 after the second dart
+    const s = play(start(), [[20, 3], [20, 3]]); // 120 > 101 after the second dart
     expect(s.players[0].score).toBe(0);
     expect(s.lastEvent).toEqual({ kind: "bust" });
     expect(s.current).toBe(1);

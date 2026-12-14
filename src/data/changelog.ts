@@ -1594,4 +1594,24 @@ export const CHANGELOG: ChangelogEntry[] = [
       tr: "Dart tahtasında Amiral battı (gemiler yan yana sayılarda durur), Bermuda ve Gotcha geldi. Tüm parti oyunlarında artık botlar da oynayabilir. Robin Hood da zayıfladı.",
     },
   },
+  {
+    id: "2026-12-15-battleship-rings",
+    date: "2026-12-15",
+    title: {
+      de: "Schiffe versenken mit Ringen, Effekten und Flottenübersicht",
+      en: "Battleship with rings, effects and a fleet overview",
+      fr: "Bataille navale avec anneaux, effets et aperçu de la flotte",
+      pl: "Statki z pierścieniami, efektami i przeglądem floty",
+      nl: "Zeeslag met ringen, effecten en vlootoverzicht",
+      tr: "Halkalar, efektler ve filo özetiyle Amiral battı",
+    },
+    description: {
+      de: "Single, Doppel und Triple sind jetzt eigene Felder, dazu Extra-Darts bei Treffern, Bull-Salve und Heiß-Hinweise. Drei Varianten (Klassisch, Mit Ringen, Profi) und alle Einstellungen unter „Mehr Einstellungen“. Treffer und versenkte Schiffe haben Effekt und Ton, und jede Flotte zeigt, welche Schiffstypen noch schwimmen. Shanghai läuft jetzt standardmäßig von 1 bis 20 (kürzer wählbar).",
+      en: "Single, double and treble are now fields of their own, plus extra darts on hits, a bull salvo and hot hints. Three variants (Classic, With rings, Pro) and every setting under “More settings”. Hits and sunk ships have an effect and a sound, and every fleet shows which ship types are still afloat. Shanghai now runs 1 to 20 by default (shorter ones can be chosen).",
+      fr: "Simple, double et triple sont maintenant des cases à part, avec fléchettes en plus sur une touche, salve au bull et indices « chaud ». Trois variantes (Classique, Avec anneaux, Pro) et tous les réglages sous « Plus de réglages ». Touchés et navires coulés ont un effet et un son, et chaque flotte montre quels types de navires flottent encore. Shanghai va maintenant de 1 à 20 par défaut (plus court au choix).",
+      pl: "Single, double i triple są teraz osobnymi polami, do tego dodatkowe lotki za trafienia, salwa z bulla i podpowiedzi „gorąco”. Trzy warianty (Klasyczny, Z pierścieniami, Pro) i wszystkie ustawienia w „Więcej ustawień”. Trafienia i zatopione statki mają efekt i dźwięk, a każda flota pokazuje, które typy statków jeszcze pływają. Shanghai domyślnie idzie od 1 do 20 (można wybrać krócej).",
+      nl: "Single, dubbel en triple zijn nu aparte velden, plus extra darts bij treffers, een bull-salvo en heet-hints. Drie varianten (Klassiek, Met ringen, Pro) en alle instellingen onder „Meer instellingen“. Treffers en gezonken schepen hebben effect en geluid, en elke vloot toont welke scheepstypen nog varen. Shanghai loopt nu standaard van 1 tot 20 (korter te kiezen).",
+      tr: "Tekli, çift ve üçlü artık ayrı alanlar; isabette fazladan ok, bull salvosu ve sıcak ipuçları da var. Üç varyant (Klasik, Halkalı, Pro) ve tüm ayarlar „Daha fazla ayar“ altında. İsabetlerin ve batan gemilerin efekti ve sesi var, her filo hangi gemi tiplerinin hâlâ yüzdüğünü gösterir. Shanghai artık varsayılan olarak 1–20 arası oynanır (daha kısası seçilebilir).",
+    },
+  },
 ];
