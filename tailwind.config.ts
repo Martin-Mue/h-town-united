@@ -142,6 +142,20 @@ export default {
           "0%, 100%": { transform: "scale(1)", boxShadow: "0 0 0 0 hsl(var(--accent) / 0.9)" },
           "50%": { transform: "scale(1.35)", boxShadow: "0 0 0 10px hsl(var(--accent) / 0)" },
         },
+        // Placement: a ship snaps into place (a short settle), the current ship card pulses an outline ring (transform/opacity only)
+        "ship-snap": {
+          "0%": { transform: "scale(1.7)", opacity: "0.3" },
+          "60%": { transform: "scale(0.88)", opacity: "1" },
+          "100%": { transform: "scale(1)", opacity: "1" },
+        },
+        "ship-ping": {
+          "0%": { transform: "scale(1)", opacity: "0.85" },
+          "100%": { transform: "scale(1.12, 1.3)", opacity: "0" },
+        },
+        "ship-reveal": {
+          "0%": { opacity: "0", transform: "translateY(8px) scale(0.9)" },
+          "100%": { opacity: "1", transform: "translateY(0) scale(1)" },
+        },
         "ship-shake": {
           "0%, 100%": { transform: "translateX(0)" },
           "20%": { transform: "translateX(-5px)" },
@@ -199,6 +213,9 @@ export default {
         "ship-splash": "ship-splash 0.8s ease-out both",
         "ship-near": "ship-near 1s ease-in-out 2",
         "ship-shake": "ship-shake 0.45s ease-in-out both",
+        "ship-snap": "ship-snap 0.4s ease-out both",
+        "ship-ping": "ship-ping 1.4s ease-out infinite",
+        "ship-reveal": "ship-reveal 0.45s ease-out both",
         "banner-pop": "banner-pop 0.35s ease-out both",
         "ball-hop": "ball-hop 0.5s ease-out both",
         "ball-sink": "ball-sink 0.6s ease-in both",

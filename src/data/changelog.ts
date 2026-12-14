@@ -1834,4 +1834,24 @@ export const CHANGELOG: ChangelogEntry[] = [
       tr: "Artık seçiyorsun: kendi gemilerim güvende (yalnızca geminin olduğu alana atmak bir şey yapmaz ama masaya ele verir) ya da beni de vurur. Farklı oyuncuların gemileri aynı alandaysa tek ok hepsini vurur. Bot ele verilen alanlara atar.",
     },
   },
+  {
+    id: "2026-12-16-battleship-placement",
+    date: "2026-12-16",
+    title: {
+      de: "Schiffe versenken: Flotte übersichtlich setzen",
+      en: "Battleship: placing your fleet, made clear",
+      fr: "Bataille navale : placer sa flotte, en clair",
+      pl: "Statki: czytelne ustawianie floty",
+      nl: "Zeeslag: je vloot overzichtelijk plaatsen",
+      tr: "Amiral Battı: filoyu net yerleştir",
+    },
+    description: {
+      de: "Jedes Schiff ist jetzt eine Karte: Du siehst, welche noch offen sind, welches du gerade setzt und welche stehen. Ein Antippen zeigt das Schiff als Vorschau (grün passt, rot mit Grund), dann setzt du es. Mit Zurück, Zurücksetzen und Zufällig.",
+      en: "Every ship is now a card: you see which are still open, which one you are placing and which are set. A tap shows the ship as a preview (green fits, red with the reason), then you put it down. With undo, reset and random.",
+      fr: "Chaque navire est maintenant une carte : tu vois lesquels restent à placer, lequel tu places et lesquels sont en place. Un toucher montre l'aperçu (vert = possible, rouge avec la raison), puis tu le poses. Avec annuler, réinitialiser et au hasard.",
+      pl: "Każdy statek to teraz karta: widzisz, które czekają, który właśnie ustawiasz i które już stoją. Dotknięcie pokazuje podgląd (zielony pasuje, czerwony z powodem), potem go stawiasz. Z cofnij, resetem i losowaniem.",
+      nl: "Elk schip is nu een kaart: je ziet welke nog open zijn, welke je nu plaatst en welke staan. Een tik toont het schip als voorbeeld (groen past, rood met reden), daarna zet je het neer. Met terug, resetten en willekeurig.",
+      tr: "Her gemi artık bir kart: hangilerinin açık olduğunu, hangisini yerleştirdiğini ve hangilerinin yerinde olduğunu görürsün. Dokunmak gemiyi önizler (yeşil uyar, kırmızı nedeniyle), sonra bırakırsın. Geri al, sıfırla ve rastgele ile.",
+    },
+  },
 ];

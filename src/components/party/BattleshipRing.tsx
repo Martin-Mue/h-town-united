@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { SEGMENTS_CLOCKWISE } from "@/utils/dartboardGeometry";
 
 /** How one field of the sea looks: open water, a shot into nothing, a hit, a sunk ship, or the viewer's own ship. */
-export type RingTone = "water" | "miss" | "hit" | "sunk" | "mine" | "mineHit";
+export type RingTone = "water" | "miss" | "hit" | "sunk" | "mine" | "mineHit" | "exposed" | "ghost" | "ghostBad";
 
 const TONE_CLASS: Record<RingTone, string> = {
   water: "border-border bg-card text-foreground",
@@ -11,6 +11,11 @@ const TONE_CLASS: Record<RingTone, string> = {
   sunk: "border-destructive bg-destructive text-destructive-foreground",
   mine: "border-primary bg-primary/20 text-primary",
   mineHit: "border-destructive bg-destructive/30 text-primary",
+  // A field where a dart found a ship of the shooter (friendly fire off): everybody knows a ship lies there.
+  exposed: "border-dashed border-accent bg-accent/15 text-foreground",
+  // Placement: the ship that would be put here, and the same when it does not fit.
+  ghost: "border-primary border-dashed bg-primary/30 text-foreground",
+  ghostBad: "border-destructive border-dashed bg-destructive/25 text-destructive",
 };
 const DOT_CLASS: Record<RingTone, string> = {
   water: "bg-border",
@@ -19,12 +24,15 @@ const DOT_CLASS: Record<RingTone, string> = {
   sunk: "bg-destructive",
   mine: "bg-primary",
   mineHit: "bg-primary ring-1 ring-destructive",
+  exposed: "bg-accent",
+  ghost: "bg-primary/70 ring-2 ring-primary",
+  ghostBad: "bg-destructive/70 ring-2 ring-destructive",
 };
 
 /** What the last dart did to which fields; the fields flare up once (the id changes with every dart so the effect replays). */
 export interface RingEffect {
   cells: string[];
-  kind: "hit" | "sunk" | "water" | "near";
+  kind: "hit" | "sunk" | "water" | "near" | "place";
   id: string;
 }
 const EFFECT_CLASS: Record<RingEffect["kind"], string> = {
@@ -32,6 +40,7 @@ const EFFECT_CLASS: Record<RingEffect["kind"], string> = {
   sunk: "motion-safe:animate-ship-sunk",
   water: "motion-safe:animate-ship-splash",
   near: "motion-safe:animate-ship-near",
+  place: "motion-safe:animate-ship-snap",
 };
 
 interface BattleshipRingProps {
@@ -50,6 +59,8 @@ interface BattleshipRingProps {
   maxWidthClass?: string;
   /** Spoken name of a field state, so the colours are not the only way to tell them apart (screen readers). */
   toneLabel?: (tone: RingTone) => string;
+  /** Rings: spoken name of a ring ("S", "D", "T"), for the label of a number whose rings are fields of their own. */
+  layerName?: (layer: string) => string;
   /** Shown in the middle of the ring. */
   children?: ReactNode;
 }
@@ -59,7 +70,7 @@ interface BattleshipRingProps {
  * a run of neighbours on this ring, so the ring shows exactly what the real board has next to each other. With rings
  * each number carries three dots for its single, double and treble.
  */
-const BattleshipRing = ({ layers, toneOf, onPick, activeLayer, hotNumbers = [], effect, maxWidthClass = "max-w-[340px]", toneLabel, children }: BattleshipRingProps) => {
+const BattleshipRing = ({ layers, toneOf, onPick, activeLayer, hotNumbers = [], effect, maxWidthClass = "max-w-[340px]", toneLabel, layerName, children }: BattleshipRingProps) => {
   const split = layers.length > 1;
   const flare = (cell: string) => (effect?.cells.includes(cell) ? EFFECT_CLASS[effect.kind] : "");
   return (
@@ -75,7 +86,7 @@ const BattleshipRing = ({ layers, toneOf, onPick, activeLayer, hotNumbers = [], 
             key={split ? number : `${number}-${effect?.id ?? ""}`}
             type="button"
             disabled={!onPick}
-            aria-label={toneLabel && !split ? `${number}: ${toneLabel(toneOf(`${number}${layers[0]}`))}` : undefined}
+            aria-label={toneLabel ? (split ? `${number}: ${layers.map((l) => `${layerName ? layerName(l) : l} ${toneLabel(toneOf(`${number}${l}`))}`).join(", ")}` : `${number}: ${toneLabel(toneOf(`${number}${layers[0]}`))}`) : undefined}
             onClick={() => onPick?.(number)}
             className={`flex h-full w-full flex-col items-center justify-center rounded-full border-2 font-display text-[15px] font-bold leading-none tabular-nums transition-colors disabled:cursor-default ${
               split ? `${hot ? "border-accent bg-accent/15" : "border-border bg-card"} text-foreground` : `${TONE_CLASS[toneOf(`${number}${layers[0]}`)]} ${flare(`${number}${layers[0]}`)}`
