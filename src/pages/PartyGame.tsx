@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { useAuth } from "@/contexts/AuthContext";
 import { usePlayers } from "@/hooks/usePlayers";
 import { usePartyInput } from "@/hooks/usePartyInput";
 import ChoiceChip from "@/components/game/setup/ChoiceChip";
@@ -16,6 +17,7 @@ import PartyOnlineStart from "@/components/party/PartyOnlineStart";
 import type { BotLevel } from "@/types/game";
 import { applyPartyDart, createPartyGame, passPartyTurn, turnLimit, DEFAULT_PARTY_OPTIONS, type PartyMode, type PartyOptions, type PartyState } from "@/utils/partyGames";
 import { throwPartyBotDart } from "@/utils/partyBot";
+import { clearPartyGame, loadPartyGame, savePartyGame } from "@/utils/partyGameStore";
 
 const PartyOnlineRoom = lazy(() => import("@/components/party/PartyOnlineRoom"));
 
@@ -44,17 +46,24 @@ const LocalPartyGame = () => {
   const navigate = useNavigate();
   const { data: clubPlayers = [] } = usePlayers();
 
-  const [mode, setMode] = useState<PartyMode>("battleship");
+  const { user } = useAuth();
+  // A game that was running when the page was left (another tab of the app, a reload) is picked up again.
+  const [kept] = useState(() => loadPartyGame(user?.id));
+  const [mode, setMode] = useState<PartyMode>(kept?.game.mode ?? "battleship");
   const [where, setWhere] = useState<"table" | "online">("table");
   const [slots, setSlots] = useState<PlayerSlot[]>([{ name: "" }, { name: "", bot: "medium" }]);
   const [placement, setPlacement] = useState<Placement | null>(null);
   /** The score pad can be folded away, so the sea and the fleets get the whole phone. */
   const [padOpen, setPadOpen] = useState(true);
-  const [options, setOptions] = useState<PartyOptions>(DEFAULT_PARTY_OPTIONS);
-  const [game, setGame] = useState<PartyState | null>(null);
-  const [history, setHistory] = useState<PartyState[]>([]);
+  const [options, setOptions] = useState<PartyOptions>(kept?.game.options ?? DEFAULT_PARTY_OPTIONS);
+  const [game, setGame] = useState<PartyState | null>(kept?.game ?? null);
+  const [history, setHistory] = useState<PartyState[]>(kept?.history ?? []);
   /** Changes with every new game, so every game gets its own Autodarts lobby. */
-  const [gameKey, setGameKey] = useState("party");
+  const [gameKey, setGameKey] = useState(kept?.gameKey ?? "party");
+  useEffect(() => {
+    if (game) savePartyGame(user?.id, game, history, gameKey);
+    else clearPartyGame(user?.id);
+  }, [game, history, gameKey, user?.id]);
 
   // Camera and Autodarts only deliver the darts; the party game itself runs here.
   const input = usePartyInput(!game);

@@ -1874,4 +1874,24 @@ export const CHANGELOG: ChangelogEntry[] = [
       tr: "Sırasının kimde olduğu ve kaç okun (bonus dahil) kaldığı büyük görünür. Her filo gemilerini kart olarak gösterir (yüzüyor ya da battı), atış günlüğü son beş atışı kimin gemisinin vurulduğuyla listeler ve batan gemiler adıyla duyurulur. Sonunda atış, isabet ve oran özeti gelir.",
     },
   },
+  {
+    id: "2026-12-16-party-keep-game",
+    date: "2026-12-16",
+    title: {
+      de: "Partyspiele gehen nicht mehr verloren",
+      en: "Party games are no longer lost",
+      fr: "Les jeux de soirée ne sont plus perdus",
+      pl: "Gry imprezowe nie giną",
+      nl: "Partyspellen gaan niet meer verloren",
+      tr: "Parti oyunları artık kaybolmuyor",
+    },
+    description: {
+      de: "Wenn du während eines Partyspiels den Tab wechselst oder die Seite neu lädst, läuft das Spiel jetzt dort weiter, wo du aufgehört hast.",
+      en: "If you switch tabs or reload during a party game, the game now carries on where you left off.",
+      fr: "Si tu changes d'onglet ou recharges pendant un jeu de soirée, la partie reprend là où tu t'étais arrêté.",
+      pl: "Jeśli w trakcie gry imprezowej zmienisz kartę lub odświeżysz stronę, gra toczy się dalej od miejsca, w którym skończyłeś.",
+      nl: "Wissel je tijdens een partyspel van tabblad of herlaad je de pagina, dan gaat het spel nu verder waar je was gebleven.",
+      tr: "Bir parti oyunu sırasında sekme değiştirirsen veya sayfayı yenilersen oyun kaldığın yerden devam eder.",
+    },
+  },
 ];
