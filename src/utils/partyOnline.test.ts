@@ -1,0 +1,133 @@
+import { describe, it, expect } from "vitest";
+import { mulberry32 } from "@/utils/bracketSeeding";
+import {
+  allCells, applyPartyDart, cellMultiplier, cellNumber, createPartyGame, isHiddenShip, isShipSunk, randomFleet, seaCell,
+  BATTLESHIP_PRESETS, DEFAULT_PARTY_OPTIONS, type PartyOptions, type PartyState, type ShotReport,
+} from "./partyGames";
+import { applyPartyDartOnline, createPartySecret, maskPartyState, partyNeedsSecrets, revealAllSeats, unmaskSeat, type PartySecret } from "./partyOnline";
+
+/** What online_room_probe_shot answers, worked out from the fleets (mirrors the SQL function). */
+const serverProbe = (fleets: string[][][]) => async (cell: string, shotsBefore: string[]): Promise<ShotReport> => {
+  const shots = [...shotsBefore, cell];
+  const number = cellNumber(cell);
+  const covering: ShotReport["covering"] = [];
+  let near = false;
+  fleets.forEach((fleet, seat) => {
+    for (const ship of fleet) {
+      if (ship.includes(cell)) {
+        const sunk = ship.every((c) => shots.includes(c));
+        covering.push({ seat, sunk, cells: sunk ? ship : null });
+      }
+      if (ship.some((c) => cellNumber(c) === number && !shots.includes(c))) near = true;
+    }
+  });
+  return { cell, covering, near };
+};
+
+const names = ["A", "B", "C"];
+const battleshipOptions = (preset: keyof typeof BATTLESHIP_PRESETS): PartyOptions => ({ ...DEFAULT_PARTY_OPTIONS, battleship: BATTLESHIP_PRESETS[preset] });
+
+describe("masking secrets", () => {
+  it("a fogged Battleship state has only hidden ships and no vault codes", () => {
+    const state = createPartyGame("battleship", names, battleshipOptions("rings"), Math.random, { fogged: true });
+    expect(state.fogged).toBe(true);
+    for (const p of state.players) {
+      expect(p.ships.length).toBeGreaterThan(0);
+      expect(p.ships.every(isHiddenShip)).toBe(true);
+    }
+    expect(JSON.stringify(state)).not.toMatch(/\d+[SDT]"/);
+  });
+
+  it("masking removes the own fleet again and keeps sunk ships", () => {
+    const fleet = randomFleet(BATTLESHIP_PRESETS.classic, mulberry32(1));
+    const state = createPartyGame("battleship", ["A", "B"], battleshipOptions("classic"), Math.random, { fogged: true });
+    const withOwn = unmaskSeat(state, 0, { ships: fleet });
+    expect(withOwn.players[0].ships).toEqual(fleet);
+    expect(maskPartyState(withOwn).players[0].ships.every(isHiddenShip)).toBe(true);
+    const sunk = { ...withOwn, shots: fleet[0] };
+    const masked = maskPartyState(sunk).players[0].ships;
+    expect(masked[0]).toEqual(fleet[0]);
+    expect(masked.slice(1).every(isHiddenShip)).toBe(true);
+  });
+
+  it("vault codes are zeros in the shared state and come back only for the own seat", () => {
+    const state = createPartyGame("vault", ["A", "B"], DEFAULT_PARTY_OPTIONS, Math.random, { fogged: true });
+    expect(state.players.every((p) => p.code.every((n) => n === 0))).toBe(true);
+    const secret = createPartySecret("vault", DEFAULT_PARTY_OPTIONS, mulberry32(7)) as PartySecret;
+    const own = unmaskSeat(state, 1, secret);
+    expect(own.players[1].code).toEqual(secret.code);
+    expect(own.players[0].code.every((n) => n === 0)).toBe(true);
+    expect(maskPartyState(own).players[1].code.every((n) => n === 0)).toBe(true);
+  });
+
+  it("only Battleship and Vault Cracker need secrets", () => {
+    expect(partyNeedsSecrets("battleship")).toBe(true);
+    expect(partyNeedsSecrets("vault")).toBe(true);
+    expect(partyNeedsSecrets("killer")).toBe(false);
+    expect(createPartySecret("clock", DEFAULT_PARTY_OPTIONS)).toBeNull();
+  });
+
+  it("everything shows once the game is over", () => {
+    const state = createPartyGame("vault", ["A", "B"], DEFAULT_PARTY_OPTIONS, Math.random, { fogged: true });
+    const secrets = { 0: { code: [1, 2, 3] }, 1: { code: [4, 5, 6] } };
+    const shown = revealAllSeats(state, secrets);
+    expect(shown.players.map((p) => p.code)).toEqual([[1, 2, 3], [4, 5, 6]]);
+  });
+});
+
+describe("online Battleship plays exactly like the local game", () => {
+  for (const preset of ["classic", "rings", "pro"] as const) {
+    it(`${preset}: same shots, hits, sunk ships, bonus darts and winner`, async () => {
+      const options = battleshipOptions(preset);
+      const random = mulberry32(42);
+      const fleets = names.map(() => randomFleet(options.battleship, random));
+      let local: PartyState = createPartyGame("battleship", names, options, Math.random, { fleets });
+      let online: PartyState = createPartyGame("battleship", names, options, Math.random, { fogged: true });
+      const fetchReport = serverProbe(fleets);
+      const aim = mulberry32(99);
+      const cells = allCells(options.battleship.grid);
+      for (let dart = 0; dart < 600 && !local.finished; dart++) {
+        // Mostly aimed at fields, sometimes the bull or a miss.
+        const roll = aim();
+        const cell = cells[Math.floor(aim() * cells.length)];
+        const [base, multiplier] = roll < 0.06 ? [25, aim() < 0.5 ? 1 : 2] : roll < 0.1 ? [0, 1] : [cellNumber(cell), cellMultiplier(cell)];
+        // Same random choices for the bull salvo in both games.
+        local = applyPartyDart(local, base, multiplier, mulberry32(dart));
+        const seat = online.current;
+        const view = unmaskSeat(online, seat, { ships: fleets[seat] });
+        online = maskPartyState(await applyPartyDartOnline(view, base, multiplier, fetchReport, dart));
+
+        expect(online.shots).toEqual(local.shots);
+        expect(online.current).toBe(local.current);
+        expect(online.dartsThisTurn).toBe(local.dartsThisTurn);
+        expect(online.bonusDarts).toBe(local.bonusDarts);
+        expect(online.finished).toBe(local.finished);
+        expect(online.winners).toEqual(local.winners);
+        expect(online.hotNumbers).toEqual(local.hotNumbers);
+        expect(online.lastEvent?.kind).toBe(local.lastEvent?.kind);
+        expect(online.players.map((p) => p.out)).toEqual(local.players.map((p) => p.out));
+      }
+      expect(local.finished).toBe(true);
+      // The sea looks the same on both sides, and no unsunk fleet ever left the device.
+      const shown = revealAllSeats(online, Object.fromEntries(fleets.map((ships, seat) => [seat, { ships }])));
+      for (const cell of cells) expect(seaCell(online, cell)).toBe(seaCell(local, cell));
+      expect(shown.players.map((p) => p.ships)).toEqual(local.players.map((p) => p.ships));
+      for (const p of online.players) for (const ship of p.ships) expect(isHiddenShip(ship) || isShipSunk(ship, online.shots)).toBe(true);
+    });
+  }
+});
+
+describe("online Vault Cracker", () => {
+  it("opens a lock only with the real code, which only the thrower's device knows", async () => {
+    const options = DEFAULT_PARTY_OPTIONS;
+    const secrets = [createPartySecret("vault", options, mulberry32(3)), createPartySecret("vault", options, mulberry32(4))] as PartySecret[];
+    let state: PartyState = createPartyGame("vault", ["A", "B"], options, Math.random, { fogged: true });
+    const never = async () => { throw new Error("no shot report in Vault Cracker"); };
+    const target = secrets[0].code![0];
+    const view = unmaskSeat(state, 0, secrets[0]);
+    state = maskPartyState(await applyPartyDartOnline(view, target, 1, never, 1));
+    expect(state.players[0].unlocked).toBe(1);
+    expect(state.lastEvent).toEqual({ kind: "vault", result: "open", number: target });
+    expect(state.players.every((p) => p.code.every((n) => n === 0))).toBe(true);
+  });
+});

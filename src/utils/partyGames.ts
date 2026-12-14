@@ -216,7 +216,37 @@ export interface PartyState {
   course: GolfHole[];
   hole: number;
   lastHoleScores: number[] | null;
+  /**
+   * Online games: fleets and vault codes are secret, so the shared state only holds placeholders for them (a ship
+   * shows up with its real fields once it is sunk). What a shot hit then comes from a ShotOracle, not from `ships`.
+   */
+  fogged?: boolean;
+  /** Fogged Battleship: for every shot that hit, how many ships it hit (to tell "hit" from "sunk" for a field). */
+  hitCover?: Record<string, number>;
 }
+
+/** What the server reveals about one shot in a fogged Battleship game (see online_room_probe_shot). */
+export interface ShotReport {
+  cell: string;
+  /** Every ship the shot hit: whose it is, whether it is sunk now and, if so, the fields it covers. */
+  covering: { seat: number; sunk: boolean; cells: string[] | null }[];
+  /** A ship still hides in another ring of the same number (only meaningful for a shot into water). */
+  near: boolean;
+}
+/** Looks up the report of a shot taken after `shotsBefore` earlier shots; undefined when it is not known yet. */
+export type ShotOracle = (cell: string, shotsBefore: string[]) => ShotReport | undefined;
+
+/** Thrown by applyPartyDart in a fogged game when it needs the report of a shot first: fetch it and apply again. */
+export class NeedShotReport extends Error {
+  constructor(readonly cell: string, readonly shotsBefore: string[]) {
+    super(`Shot report needed for ${cell}`);
+    this.name = "NeedShotReport";
+  }
+}
+
+/** A ship of `length` fields nobody has seen yet. */
+export const hiddenShip = (length: number): string[] => Array.from({ length }, (_, k) => `?${k}`);
+export const isHiddenShip = (ship: string[]): boolean => ship.length > 0 && ship[0].startsWith("?");
 
 /** Turns what the score pad reports (bullseye as 50 x 1) into a dart with a number and a multiplier. */
 export function toPartyDart(baseValue: number, multiplier: number): PartyDart {
@@ -320,6 +350,8 @@ export interface PartySetup {
   fleets?: (string[][] | undefined)[];
   /** Which players are bots. */
   botLevels?: (BotLevel | undefined)[];
+  /** Online: build the state without any secret (fleets and vault codes are placeholders), see PartyState.fogged. */
+  fogged?: boolean;
 }
 
 export function createPartyGame(mode: PartyMode, names: string[], options: PartyOptions = DEFAULT_PARTY_OPTIONS, random: () => number = Math.random, setup: PartySetup = {}): PartyState {
@@ -340,11 +372,13 @@ export function createPartyGame(mode: PartyMode, names: string[], options: Party
       strokes: 0,
       ballAt: 0,
       holeScores: [],
-      code: mode === "vault" ? randomVaultCode(options.vault.locks, random) : [],
+      code: mode === "vault" ? (setup.fogged ? Array.from({ length: options.vault.locks }, () => 0) : randomVaultCode(options.vault.locks, random)) : [],
       unlocked: 0,
       lo: 0,
       hi: 21,
-      ships: mode === "battleship" ? (setup.fleets?.[i] ?? randomFleet(options.battleship, random)) : [],
+      ships: mode === "battleship"
+        ? (setup.fogged ? fleetLengths(options.battleship).map(hiddenShip) : (setup.fleets?.[i] ?? randomFleet(options.battleship, random)))
+        : [],
       turnDarts: [],
     })),
     current: 0,
@@ -361,6 +395,7 @@ export function createPartyGame(mode: PartyMode, names: string[], options: Party
     course: mode === "minigolf" ? randomGolfCourse(options.minigolf, random) : [],
     hole: 0,
     lastHoleScores: null,
+    ...(setup.fogged ? { fogged: true, hitCover: {} } : {}),
   };
 }
 
@@ -396,6 +431,12 @@ export const shipsAfloat = (player: PartyPlayer, shots: string[]): number => pla
 export type SeaCell = "water" | "miss" | "hit" | "sunk";
 export function seaCell(state: PartyState, cell: string): SeaCell {
   if (!state.shots.includes(cell)) return "water";
+  if (state.fogged) {
+    const covered = state.hitCover?.[cell] ?? 0;
+    if (covered === 0) return "miss";
+    const sunk = state.players.flatMap((p) => p.ships.filter((ship) => ship.includes(cell) && isShipSunk(ship, state.shots))).length;
+    return sunk >= covered ? "sunk" : "hit";
+  }
   const ships = state.players.flatMap((p) => p.ships.filter((ship) => ship.includes(cell)));
   if (ships.length === 0) return "miss";
   return ships.every((ship) => isShipSunk(ship, state.shots)) ? "sunk" : "hit";
@@ -463,16 +504,35 @@ function finishHole(state: PartyState): void {
 export const golfTotal = (player: PartyPlayer): number => player.holeScores.reduce((sum, x) => sum + x, 0);
 
 /** Battleship: fires at one field. Every ship of anybody on it (the shooter's own too) is hit at once. */
-function fireAt(state: PartyState, cell: string): ShotResult {
+function fireAt(state: PartyState, cell: string, oracle?: ShotOracle, reports?: ShotReport[]): ShotResult {
   if (state.shots.includes(cell)) return "again";
+  const shotsBefore = state.shots;
   state.shots = [...state.shots, cell];
+  if (state.fogged) {
+    // The fleets are secret: what the shot hit comes from the server's report.
+    const report = oracle?.(cell, shotsBefore);
+    if (!report) throw new NeedShotReport(cell, shotsBefore);
+    reports?.push(report);
+    if (report.covering.length === 0) return "water";
+    state.hitCover = { ...state.hitCover, [cell]: report.covering.length };
+    // The players are this call's own copies (see applyPartyDart), so they can be changed in place.
+    state.players.forEach((p, seat) => {
+      for (const { cells } of report.covering.filter((c) => c.sunk && c.cells && c.seat === seat)) {
+        if (!cells || p.ships.some((s) => s.length === cells.length && s.every((c) => cells.includes(c)))) continue;
+        const at = p.ships.findIndex((s) => isHiddenShip(s) && s.length === cells.length);
+        if (at >= 0) p.ships = p.ships.map((s, k) => (k === at ? cells : s));
+      }
+    });
+    return report.covering.some((c) => c.sunk) ? "sunk" : "hit";
+  }
   const covering = state.players.flatMap((p) => p.ships.filter((ship) => ship.includes(cell)));
   if (covering.length === 0) return "water";
   return covering.some((ship) => isShipSunk(ship, state.shots)) ? "sunk" : "hit";
 }
 
 /** Battleship: one dart of the player at the board. */
-function shootAt(state: PartyState, dart: PartyDart, random: () => number): void {
+function shootAt(state: PartyState, dart: PartyDart, random: () => number, oracle?: ShotOracle): void {
+  const reports: ShotReport[] = [];
   const aliveBefore = state.players.map((p, i) => (p.out ? -1 : i)).filter((i) => i >= 0);
   const { grid, extraDarts, bullSalvo, hints } = state.options.battleship;
   const shooter = state.players[state.current];
@@ -483,7 +543,7 @@ function shootAt(state: PartyState, dart: PartyDart, random: () => number): void
     const open = allCells(grid).filter((c) => !state.shots.includes(c) && !mine.has(c));
     let hits = 0, sunk = 0, fired = 0;
     for (let k = 0; k < (dart.multiplier === 2 ? 3 : 1) && open.length > 0; k++) {
-      const result = fireAt(state, open.splice(Math.floor(random() * open.length), 1)[0]);
+      const result = fireAt(state, open.splice(Math.floor(random() * open.length), 1)[0], oracle, reports);
       fired++;
       if (result === "hit") hits++;
       if (result === "sunk") { hits++; sunk++; }
@@ -494,10 +554,11 @@ function shootAt(state: PartyState, dart: PartyDart, random: () => number): void
     return;
   } else {
     const cell = cellIdFor(grid, dart.number, dart.multiplier);
-    const result = fireAt(state, cell);
+    const result = fireAt(state, cell, oracle, reports);
     if (result === "again") { state.lastEvent = { kind: "again", cell }; return; }
-    const near = result === "water" && hints && grid === "rings" &&
-      state.players.some((p) => p.ships.some((ship) => ship.some((c) => cellNumber(c) === dart.number && !state.shots.includes(c))));
+    const near = result === "water" && hints && grid === "rings" && (state.fogged
+      ? !!reports[0]?.near
+      : state.players.some((p) => p.ships.some((ship) => ship.some((c) => cellNumber(c) === dart.number && !state.shots.includes(c)))));
     if (near && !state.hotNumbers.includes(dart.number)) state.hotNumbers = [...state.hotNumbers, dart.number];
     state.lastEvent = { kind: near ? "near" : result, cell };
     if (extraDarts !== "off" && (result === "hit" || result === "sunk")) {
@@ -521,7 +582,7 @@ function shootAt(state: PartyState, dart: PartyDart, random: () => number): void
  * Applies one dart of the player whose turn it is and returns the new state.
  * The turn passes on by itself after three darts; a finished game is returned unchanged.
  */
-export function applyPartyDart(previous: PartyState, baseValue: number, multiplier: number, random: () => number = Math.random): PartyState {
+export function applyPartyDart(previous: PartyState, baseValue: number, multiplier: number, random: () => number = Math.random, oracle?: ShotOracle): PartyState {
   if (previous.finished) return previous;
   const state: PartyState = { ...previous, players: previous.players.map((p) => ({ ...p, turnDarts: [...p.turnDarts] })), lastTurnHalved: false, lastEvent: null, lastHoleScores: null };
   const dart = toPartyDart(baseValue, multiplier);
@@ -618,7 +679,7 @@ export function applyPartyDart(previous: PartyState, baseValue: number, multipli
       }
     }
   } else if (state.mode === "battleship") {
-    shootAt(state, dart, random);
+    shootAt(state, dart, random, oracle);
     if (state.finished) return state;
     // A player who sank their own last ship is out: the turn ends right there.
     if (player.out) {
