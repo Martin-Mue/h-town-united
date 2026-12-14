@@ -11,8 +11,8 @@ import type { BotLevel } from "@/types/game";
 import { SEGMENTS_CLOCKWISE } from "@/utils/dartboardGeometry";
 import { isBustThrowForRule, type OutRule } from "@/utils/x01Rules";
 
-export type PartyMode = "clock" | "shanghai" | "halveIt" | "killer" | "battleship" | "bermuda" | "gotcha";
-export const PARTY_MODES: PartyMode[] = ["battleship", "killer", "bermuda", "gotcha", "shanghai", "halveIt", "clock"];
+export type PartyMode = "clock" | "shanghai" | "halveIt" | "killer" | "battleship" | "bermuda" | "gotcha" | "minigolf" | "vault";
+export const PARTY_MODES: PartyMode[] = ["battleship", "minigolf", "vault", "killer", "bermuda", "gotcha", "shanghai", "halveIt", "clock"];
 
 export const DARTS_PER_TURN = 3;
 /** Shanghai: the full game runs through 1 to 20, the short ones stop at 10 or 7. */
@@ -79,7 +79,32 @@ export const MAX_EXTRA_DARTS = 3;
 
 export const GOTCHA_TARGETS: number[] = [101, 201, 301, 501, 701, 1001];
 
+/** Minigolf: how a course is made and played. */
+export interface MinigolfOptions {
+  /** Holes to play. */
+  holes: number;
+  /** Easy: three single fields. Normal: four fields with doubles and trebles. Hard: five, ending on a double or the bullseye. */
+  difficulty: "easy" | "normal" | "hard";
+  /** Strokes a player may take on a hole; whoever has not holed by then scores one more than this. */
+  maxStrokes: number;
+  /** A dart that hits a later field of the hole exactly lets the ball skip the fields in between. */
+  shortcuts: boolean;
+}
+export const MINIGOLF_HOLE_CHOICES = [3, 6, 9] as const;
+export const MINIGOLF_MAX_STROKES = { min: 4, max: 9 };
+
+/** Vault Cracker: how the vaults are made. */
+export interface VaultOptions {
+  /** Locks in every vault; each has a secret number from 1 to 20. */
+  locks: number;
+  /** The bull helps: the outer bull tells whether the secret number is odd or even, the bullseye opens the lock. */
+  bullHelp: boolean;
+}
+export const VAULT_LOCK_CHOICES = [3, 4, 5] as const;
+
 export interface PartyOptions {
+  minigolf: MinigolfOptions;
+  vault: VaultOptions;
   /** Shanghai: how many numbers are played, from 1 up. */
   shanghaiRounds: number;
   /** Battleship: the variations. */
@@ -91,9 +116,12 @@ export interface PartyOptions {
   /** Gotcha: the score to reach exactly. */
   gotchaTarget: number;
   /** Gotcha: how the target score has to be reached. */
-  gotchaOut: Exclude<OutRule, "master">;
+  gotchaOut: OutRule;
 }
-export const DEFAULT_PARTY_OPTIONS: PartyOptions = { battleship: BATTLESHIP_PRESETS.classic, shanghaiRounds: 20, lives: 3, killerZone: "double", gotchaTarget: 301, gotchaOut: "double" };
+export const DEFAULT_PARTY_OPTIONS: PartyOptions = {
+  minigolf: { holes: 6, difficulty: "normal", maxStrokes: 6, shortcuts: true },
+  vault: { locks: 3, bullHelp: false },
+  battleship: BATTLESHIP_PRESETS.classic, shanghaiRounds: 20, lives: 3, killerZone: "double", gotchaTarget: 301, gotchaOut: "double" };
 
 export interface PartyDart {
   /** The number hit: 1-20, 25 for the bull, 0 for a miss. */
@@ -120,8 +148,24 @@ export interface PartyPlayer {
   out: boolean;
   /** Battleship: the hidden fleet, every ship is the list of fields (see cellIdFor) it covers. */
   ships: string[][];
+  /** Minigolf: strokes taken on the hole in play, and how many fields of the hole the ball has passed (the next one to hit has this index). */
+  strokes: number;
+  ballAt: number;
+  /** Minigolf: the score of every hole played so far. */
+  holeScores: number[];
+  /** Vault Cracker: the secret number of every lock, how many locks are open, and what is known about the current one (it lies above lo and below hi). */
+  code: number[];
+  unlocked: number;
+  lo: number;
+  hi: number;
   /** The darts of the turn in progress (or of the last finished one, until the next turn begins). */
   turnDarts: PartyDart[];
+}
+
+/** One minigolf hole: the fields to hit one after the other, the last one is the cup. Fields are named like Battleship fields: "20S", "5D", "12T", "25S" (outer bull), "25D" (bullseye). */
+export interface GolfHole {
+  fields: string[];
+  par: number;
 }
 
 /** What the last dart did, for the screen to say so. */
@@ -133,8 +177,15 @@ export type PartyEvent =
   | { kind: "near"; cell: string } // Battleship, rings: no ship there, but another ring of the same number hides one
   | { kind: "again"; cell: string } // Battleship: that field was already shot at
   | { kind: "salvo"; shots: number; hits: number; sunk: number } // Battleship: the bull fired at random
+  | { kind: "golf"; result: GolfResult; cell: string }
+  | { kind: "vault"; result: VaultResult; number: number }
   | { kind: "bust" } // Gotcha
   | { kind: "gotcha"; names: string[] }; // Gotcha: these players were sent back to zero
+
+/** What a minigolf stroke did: the ball rolled to the next field, skipped ahead, went into the cup, stayed in the rough (right number, wrong ring), flew into the water (off the board, costs a stroke) or just missed. */
+export type GolfResult = "advance" | "shortcut" | "cup" | "rough" | "water" | "swing";
+/** What a Vault Cracker dart told: the lock opened, the secret number is higher or lower, odd or even (bull help), or the dart said nothing. */
+export type VaultResult = "open" | "higher" | "lower" | "odd" | "even" | "none";
 
 export interface PartyState {
   mode: PartyMode;
@@ -159,8 +210,12 @@ export interface PartyState {
   hotNumbers: number[];
   /** Battleship: darts won in this turn by hits, on top of the usual three. */
   bonusDarts: number;
-  /** What the last dart did (Battleship, Gotcha). */
+  /** What the last dart did (Battleship, Gotcha, Minigolf, Vault Cracker). */
   lastEvent: PartyEvent | null;
+  /** Minigolf: the holes of the course, the hole in play (from 0), and the scores of the hole that was just finished (until the next dart). */
+  course: GolfHole[];
+  hole: number;
+  lastHoleScores: number[] | null;
 }
 
 /** Turns what the score pad reports (bullseye as 50 x 1) into a dart with a number and a multiplier. */
@@ -238,6 +293,28 @@ export function randomFleet(options: BattleshipOptions, random: () => number = M
   return fleet;
 }
 
+const GOLF_LAYERS: Record<MinigolfOptions["difficulty"], string[][]> = {
+  easy: [["S"], ["S"], ["S"]],
+  normal: [["S"], ["S", "T"], ["T", "D"], ["D"]],
+  hard: [["S", "T"], ["T", "D"], ["T", "D"], ["T", "D"], ["D", "B"]],
+};
+
+/** A random hole: distinct numbers, the rings getting harder from the tee to the cup. "B" stands for the bullseye. */
+export function randomGolfHole(difficulty: MinigolfOptions["difficulty"], random: () => number = Math.random): GolfHole {
+  const pool = [...SEGMENTS_CLOCKWISE];
+  const fields = GOLF_LAYERS[difficulty].map((layers) => {
+    const layer = layers[Math.floor(random() * layers.length)];
+    if (layer === "B") return "25D";
+    return `${pool.splice(Math.floor(random() * pool.length), 1)[0]}${layer}`;
+  });
+  return { fields, par: fields.length };
+}
+export const randomGolfCourse = (options: MinigolfOptions, random: () => number = Math.random): GolfHole[] =>
+  Array.from({ length: options.holes }, () => randomGolfHole(options.difficulty, random));
+
+/** A vault: `locks` different secret numbers from 1 to 20. */
+export const randomVaultCode = (locks: number, random: () => number = Math.random): number[] => drawKillerNumbers(locks, random);
+
 export interface PartySetup {
   /** Battleship: the fleet of every player; a player without one gets a random fleet (bots always do). */
   fleets?: (string[][] | undefined)[];
@@ -260,6 +337,13 @@ export function createPartyGame(mode: PartyMode, names: string[], options: Party
       lives: mode === "killer" ? options.lives : 0,
       isKiller: false,
       out: false,
+      strokes: 0,
+      ballAt: 0,
+      holeScores: [],
+      code: mode === "vault" ? randomVaultCode(options.vault.locks, random) : [],
+      unlocked: 0,
+      lo: 0,
+      hi: 21,
       ships: mode === "battleship" ? (setup.fleets?.[i] ?? randomFleet(options.battleship, random)) : [],
       turnDarts: [],
     })),
@@ -274,6 +358,9 @@ export function createPartyGame(mode: PartyMode, names: string[], options: Party
     hotNumbers: [],
     bonusDarts: 0,
     lastEvent: null,
+    course: mode === "minigolf" ? randomGolfCourse(options.minigolf, random) : [],
+    hole: 0,
+    lastHoleScores: null,
   };
 }
 
@@ -317,6 +404,10 @@ export function seaCell(state: PartyState, cell: string): SeaCell {
 /** Ends the current turn: hands over to the next player still in the game and closes the round or the game. */
 function endTurn(state: PartyState): void {
   const n = state.players.length;
+  if (state.mode === "minigolf" && state.players.every((p) => p.out)) {
+    finishHole(state);
+    return;
+  }
   if (state.mode === "halveIt" || state.mode === "bermuda") {
     const player = state.players[state.current];
     const target = roundTargetsFor(state.mode)[state.round];
@@ -342,6 +433,34 @@ function endTurn(state: PartyState): void {
 }
 
 type ShotResult = "water" | "hit" | "sunk" | "again";
+
+/** The score of a hole: the strokes taken when the ball went in, one more than the stroke limit when it did not. */
+function finishHole(state: PartyState): void {
+  const hole = state.course[state.hole];
+  const limit = state.options.minigolf.maxStrokes;
+  state.lastHoleScores = state.players.map((p) => (p.ballAt >= hole.fields.length ? p.strokes : Math.max(limit + 1, p.strokes)));
+  state.players.forEach((p, i) => {
+    p.holeScores = [...p.holeScores, state.lastHoleScores![i]];
+    p.strokes = 0;
+    p.ballAt = 0;
+    p.out = false;
+  });
+  state.hole += 1;
+  state.dartsThisTurn = 0;
+  state.bonusDarts = 0;
+  if (state.hole >= state.course.length) {
+    const totals = state.players.map(golfTotal);
+    const best = Math.min(...totals);
+    state.finished = true;
+    state.winners = totals.map((t, i) => (t === best ? i : -1)).filter((i) => i >= 0);
+    return;
+  }
+  // The tee-off rotates from hole to hole.
+  state.current = state.hole % state.players.length;
+}
+
+/** Minigolf: the strokes of all holes played so far (not the hole in play). */
+export const golfTotal = (player: PartyPlayer): number => player.holeScores.reduce((sum, x) => sum + x, 0);
 
 /** Battleship: fires at one field. Every ship of anybody on it (the shooter's own too) is hit at once. */
 function fireAt(state: PartyState, cell: string): ShotResult {
@@ -404,7 +523,7 @@ function shootAt(state: PartyState, dart: PartyDart, random: () => number): void
  */
 export function applyPartyDart(previous: PartyState, baseValue: number, multiplier: number, random: () => number = Math.random): PartyState {
   if (previous.finished) return previous;
-  const state: PartyState = { ...previous, players: previous.players.map((p) => ({ ...p, turnDarts: [...p.turnDarts] })), lastTurnHalved: false, lastEvent: null };
+  const state: PartyState = { ...previous, players: previous.players.map((p) => ({ ...p, turnDarts: [...p.turnDarts] })), lastTurnHalved: false, lastEvent: null, lastHoleScores: null };
   const dart = toPartyDart(baseValue, multiplier);
   const player = state.players[state.current];
   if (state.dartsThisTurn === 0) { player.turnDarts = []; player.turnStartScore = player.score; }
@@ -451,6 +570,51 @@ export function applyPartyDart(previous: PartyState, baseValue: number, multipli
       if (sentBack.length > 0) {
         sentBack.forEach((p) => { p.score = 0; });
         state.lastEvent = { kind: "gotcha", names: sentBack.map((p) => p.name) };
+      }
+    }
+  } else if (state.mode === "minigolf") {
+    const hole = state.course[state.hole];
+    const { maxStrokes, shortcuts } = state.options.minigolf;
+    const cell = dart.number === 0 ? "" : cellIdFor("rings", dart.number, dart.multiplier);
+    const hit = cell ? hole.fields.indexOf(cell) : -1;
+    const next = hole.fields[player.ballAt];
+    player.strokes += 1;
+    let result: GolfResult = "swing";
+    if (hit === player.ballAt || (shortcuts && hit > player.ballAt)) {
+      result = hit === hole.fields.length - 1 ? "cup" : hit === player.ballAt ? "advance" : "shortcut";
+      player.ballAt = hit + 1;
+    } else if (dart.number === 0) {
+      result = "water";
+      player.strokes += 1;
+    } else if (dart.number === cellNumber(next)) {
+      result = "rough";
+    }
+    state.lastEvent = { kind: "golf", result, cell };
+    if (player.ballAt >= hole.fields.length || player.strokes >= maxStrokes) {
+      player.out = true;
+      endTurn(state);
+      return state;
+    }
+  } else if (state.mode === "vault") {
+    const { bullHelp } = state.options.vault;
+    const secret = player.code[player.unlocked];
+    let result: VaultResult = "none";
+    if (dart.number >= 1 && dart.number <= 20) {
+      if (dart.number === secret) result = "open";
+      else if (dart.number < secret) { result = "higher"; player.lo = Math.max(player.lo, dart.number); }
+      else { result = "lower"; player.hi = Math.min(player.hi, dart.number); }
+    } else if (dart.number === 25 && bullHelp) {
+      result = dart.multiplier === 2 ? "open" : secret % 2 === 0 ? "even" : "odd";
+    }
+    state.lastEvent = { kind: "vault", result, number: dart.number };
+    if (result === "open") {
+      player.unlocked += 1;
+      player.lo = 0;
+      player.hi = 21;
+      if (player.unlocked >= player.code.length) {
+        state.finished = true;
+        state.winners = [state.current];
+        return state;
       }
     }
   } else if (state.mode === "battleship") {
@@ -515,6 +679,8 @@ export type PartyTarget =
   | { kind: "ownNumber"; value: number }
   | { kind: "others" }
   | { kind: "ships" }
+  | { kind: "field"; cell: string; cup: boolean }
+  | { kind: "lock"; index: number; of: number }
   | { kind: "left"; value: number };
 
 export function currentPartyTarget(state: PartyState): PartyTarget {
@@ -529,6 +695,12 @@ export function currentPartyTarget(state: PartyState): PartyTarget {
     return targets[Math.min(state.round, targets.length - 1)];
   }
   if (state.mode === "battleship") return { kind: "ships" };
+  if (state.mode === "minigolf") {
+    const fields = state.course[Math.min(state.hole, state.course.length - 1)].fields;
+    const at = Math.min(player.ballAt, fields.length - 1);
+    return { kind: "field", cell: fields[at], cup: at === fields.length - 1 };
+  }
+  if (state.mode === "vault") return { kind: "lock", index: Math.min(player.unlocked + 1, player.code.length), of: player.code.length };
   if (state.mode === "gotcha") return { kind: "left", value: state.options.gotchaTarget - player.score };
   return player.isKiller ? { kind: "others" } : { kind: "ownNumber", value: player.number };
 }

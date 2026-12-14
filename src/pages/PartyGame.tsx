@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bot, ChevronDown, Eye, EyeOff, Heart, Minus, Plus, Skull, Trophy, Undo2, X } from "lucide-react";
+import { Bot, ChevronDown, Eye, EyeOff, Heart, Lock, LockOpen, Minus, Plus, Skull, Trophy, Undo2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import DartScoreInput from "@/components/game/DartScoreInput";
 import ChoiceChip from "@/components/game/setup/ChoiceChip";
@@ -13,10 +13,12 @@ import FleetStatus from "@/components/party/FleetStatus";
 import ShotBanner from "@/components/party/ShotBanner";
 import { playShipHitSound, playShipSplashSound, playShipSunkSound } from "@/utils/sounds";
 import BattleshipSettings from "@/components/party/BattleshipSettings";
+import GolfHoleView from "@/components/party/GolfHoleView";
+import VaultView from "@/components/party/VaultView";
 import type { BotLevel } from "@/types/game";
 import {
-  allCells, applyPartyDart, cellLabel, createPartyGame, currentPartyTarget, isShipSunk, passPartyTurn, seaCell, totalRounds, turnLimit,
-  CLOCK_TARGETS, DARTS_PER_TURN, DEFAULT_PARTY_OPTIONS, GOTCHA_TARGETS, PARTY_MODES, RING_LAYERS, SHANGHAI_ROUND_CHOICES,
+  allCells, applyPartyDart, cellLabel, createPartyGame, currentPartyTarget, golfTotal, isShipSunk, passPartyTurn, seaCell, totalRounds, turnLimit,
+  CLOCK_TARGETS, DARTS_PER_TURN, DEFAULT_PARTY_OPTIONS, GOTCHA_TARGETS, MINIGOLF_HOLE_CHOICES, MINIGOLF_MAX_STROKES, PARTY_MODES, RING_LAYERS, SHANGHAI_ROUND_CHOICES, VAULT_LOCK_CHOICES,
   type PartyDart, type PartyEvent, type PartyMode, type PartyOptions, type PartyPlayer, type PartyState,
 } from "@/utils/partyGames";
 import { throwPartyBotDart } from "@/utils/partyBot";
@@ -40,7 +42,7 @@ const dartLabel = (dart: PartyDart, missLabel: string): string =>
 
 /** One player's line on the play screen: name, and what counts in this game (points, progress or lives). */
 const PlayerRow = ({ player, mode, active, won, labels, gotchaTarget }: {
-  player: PartyPlayer; mode: PartyMode; active: boolean; won: boolean; labels: { killer: string; out: string }; gotchaTarget: number;
+  player: PartyPlayer; mode: PartyMode; active: boolean; won: boolean; labels: { killer: string; out: string; holeStrokes: string }; gotchaTarget: number;
 }) => (
   <li className={`flex items-center gap-3 rounded-xl border px-3 py-2 ${
     won ? "border-accent bg-accent/15" : active ? "border-primary bg-primary/10" : "border-border bg-card"
@@ -57,7 +59,18 @@ const PlayerRow = ({ player, mode, active, won, labels, gotchaTarget }: {
         </p>
       )}
     </div>
-    {mode === "gotcha" ? (
+    {mode === "minigolf" ? (
+      <span className="shrink-0 text-right font-display text-2xl font-bold tabular-nums">
+        {golfTotal(player) + player.strokes}
+        <span className="block text-xs font-normal text-muted-foreground">{labels.holeStrokes} {player.strokes}</span>
+      </span>
+    ) : mode === "vault" ? (
+      <div className="flex shrink-0 items-center gap-1" aria-label={`${player.unlocked}/${player.code.length}`}>
+        {player.code.map((_, i) => i < player.unlocked
+          ? <LockOpen key={i} className="h-4 w-4 text-accent" aria-hidden="true" />
+          : <Lock key={i} className="h-4 w-4 text-muted-foreground" aria-hidden="true" />)}
+      </div>
+    ) : mode === "gotcha" ? (
       <span className="shrink-0 font-display text-2xl font-bold tabular-nums">{player.score}<span className="text-sm text-muted-foreground">/{gotchaTarget}</span></span>
     ) : mode === "killer" ? (
       <div className="flex shrink-0 items-center gap-1" aria-label={`${player.lives}`}>
@@ -217,10 +230,69 @@ const PartyGame = () => {
             <div className="flex items-center justify-between gap-3">
               <span className="text-sm font-medium">{t("party.gotchaOut")}</span>
               <div className="flex gap-2">
-                {(["double", "single"] as const).map((rule) => (
+                {(["single", "double", "master"] as const).map((rule) => (
                   <ChoiceChip key={rule} selected={options.gotchaOut === rule} onClick={() => setOptions((o) => ({ ...o, gotchaOut: rule }))} className="min-h-[40px] text-sm">
-                    {t(rule === "double" ? "party.outDouble" : "party.outSingle")}
+                    {t(rule === "double" ? "party.outDouble" : rule === "master" ? "party.outMaster" : "party.outSingle")}
                   </ChoiceChip>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {mode === "minigolf" && (
+          <section className="space-y-3 rounded-2xl border border-border bg-card px-4 py-3">
+            <div className="space-y-2">
+              <span className="text-sm font-medium">{t("party.golf.holes")}</span>
+              <div className="grid grid-cols-3 gap-2">
+                {MINIGOLF_HOLE_CHOICES.map((n) => (
+                  <ChoiceChip key={n} selected={options.minigolf.holes === n} onClick={() => setOptions((o) => ({ ...o, minigolf: { ...o.minigolf, holes: n } }))} className="min-h-[40px] text-sm">{n}</ChoiceChip>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-2">
+              <span className="text-sm font-medium">{t("party.golf.difficulty")}</span>
+              <div className="grid grid-cols-3 gap-2">
+                {(["easy", "normal", "hard"] as const).map((d) => (
+                  <ChoiceChip key={d} selected={options.minigolf.difficulty === d} onClick={() => setOptions((o) => ({ ...o, minigolf: { ...o.minigolf, difficulty: d } }))} className="min-h-[40px] text-sm">{t(`party.golf.diff.${d}`)}</ChoiceChip>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">{t(`party.golf.diffInfo.${options.minigolf.difficulty}`)}</p>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-sm font-medium">{t("party.golf.maxStrokes")}</span>
+              <div className="flex items-center gap-2">
+                <Button variant="outline" size="icon" className="h-10 w-10" disabled={options.minigolf.maxStrokes <= MINIGOLF_MAX_STROKES.min} onClick={() => setOptions((o) => ({ ...o, minigolf: { ...o.minigolf, maxStrokes: o.minigolf.maxStrokes - 1 } }))} aria-label="-"><Minus className="h-4 w-4" /></Button>
+                <span className="w-6 text-center font-display text-lg font-bold tabular-nums">{options.minigolf.maxStrokes}</span>
+                <Button variant="outline" size="icon" className="h-10 w-10" disabled={options.minigolf.maxStrokes >= MINIGOLF_MAX_STROKES.max} onClick={() => setOptions((o) => ({ ...o, minigolf: { ...o.minigolf, maxStrokes: o.minigolf.maxStrokes + 1 } }))} aria-label="+"><Plus className="h-4 w-4" /></Button>
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-sm font-medium">{t("party.golf.shortcuts")}</span>
+              <div className="flex gap-2">
+                {([true, false] as const).map((on) => (
+                  <ChoiceChip key={String(on)} selected={options.minigolf.shortcuts === on} onClick={() => setOptions((o) => ({ ...o, minigolf: { ...o.minigolf, shortcuts: on } }))} className="min-h-[40px] text-sm">{t(on ? "party.opt.on" : "party.opt.off")}</ChoiceChip>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {mode === "vault" && (
+          <section className="space-y-3 rounded-2xl border border-border bg-card px-4 py-3">
+            <div className="space-y-2">
+              <span className="text-sm font-medium">{t("party.vault.locks")}</span>
+              <div className="grid grid-cols-3 gap-2">
+                {VAULT_LOCK_CHOICES.map((n) => (
+                  <ChoiceChip key={n} selected={options.vault.locks === n} onClick={() => setOptions((o) => ({ ...o, vault: { ...o.vault, locks: n } }))} className="min-h-[40px] text-sm">{n}</ChoiceChip>
+                ))}
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-sm font-medium">{t("party.vault.bullHelp")}</span>
+              <div className="flex gap-2">
+                {([true, false] as const).map((on) => (
+                  <ChoiceChip key={String(on)} selected={options.vault.bullHelp === on} onClick={() => setOptions((o) => ({ ...o, vault: { ...o.vault, bullHelp: on } }))} className="min-h-[40px] text-sm">{t(on ? "party.opt.on" : "party.opt.off")}</ChoiceChip>
                 ))}
               </div>
             </div>
@@ -303,13 +375,15 @@ const PartyGame = () => {
     target.kind === "outerBull" ? t("party.targetOuterBull") :
     target.kind === "innerBull" ? t("party.targetInnerBull") :
     target.kind === "ships" ? t("party.targetShips") :
+    target.kind === "field" ? `${t(target.cup ? "party.targetCup" : "party.targetField")} ${cellLabel(target.cell)}` :
+    target.kind === "lock" ? `${t("party.targetLock")} ${target.index}/${target.of}` :
     target.kind === "left" ? `${t("party.targetLeft")} ${target.value}` :
     target.kind === "double" ? t("party.targetDouble") :
     target.kind === "triple" ? t("party.targetTriple") :
     target.kind === "ownNumber" ? `${t(game.options.killerZone === "double" ? "party.targetOwnDouble" : "party.targetOwnNumber")} ${target.value}` :
     t("party.targetOthers");
   const turnDarts = game.dartsThisTurn > 0 ? player.turnDarts : [];
-  const rowLabels = { killer: t("party.killerBadge"), out: t("party.out") };
+  const rowLabels = { killer: t("party.killerBadge"), out: t("party.out"), holeStrokes: t("party.golf.strokes") };
   const eventText = (e: PartyEvent): string =>
     e.kind === "miss" ? t("party.ev.miss") :
     e.kind === "water" ? `${cellLabel(e.cell)}: ${t("party.ev.water")}` :
@@ -319,6 +393,8 @@ const PartyGame = () => {
     e.kind === "again" ? `${cellLabel(e.cell)}: ${t("party.ev.again")}` :
     e.kind === "salvo" ? `${t("party.ev.salvo")}: ${e.shots} / ${e.hits} / ${e.sunk}` :
     e.kind === "bust" ? t("party.ev.bust") :
+    e.kind === "golf" ? t(`party.ev.golf.${e.result}`) :
+    e.kind === "vault" ? (e.result === "none" ? t("party.ev.vault.none") : `${e.number > 0 && e.number <= 20 ? e.number + ": " : ""}${t(`party.ev.vault.${e.result}`)}`) :
     `${t("party.ev.gotcha")} ${e.names.join(", ")}`;
   const botTurn = !!player.botLevel && !game.finished;
   const seaLayers = game.options.battleship.grid === "rings" ? RING_LAYERS : [""];
@@ -344,6 +420,9 @@ const PartyGame = () => {
       <header className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2">
         <div className="min-w-0 flex-1">
           <p className="truncate font-display text-lg font-bold leading-tight">{t(`party.mode.${game.mode}`)}</p>
+          {game.mode === "minigolf" && !game.finished && (
+            <p className="text-xs text-muted-foreground">{t("party.golf.hole")} {game.hole + 1}/{game.course.length} · {t("party.golf.par")} {game.course[game.hole].par}</p>
+          )}
           {rounds !== null && !game.finished && (
             <p className="text-xs text-muted-foreground">{t("party.round")} {game.round + 1}/{rounds}</p>
           )}
@@ -406,6 +485,31 @@ const PartyGame = () => {
                 </Button>
               )}
             </section>
+          )}
+
+          {game.mode === "minigolf" && !game.finished && (
+            <GolfHoleView
+              hole={game.course[game.hole]}
+              ballAt={player.ballAt}
+              strokes={player.strokes}
+              maxStrokes={game.options.minigolf.maxStrokes}
+              labels={{ tee: t("party.golf.tee"), cup: t("party.golf.cup"), strokes: t("party.golf.strokes") }}
+              lastCell={game.lastEvent?.kind === "golf" ? game.lastEvent.cell : ""}
+            />
+          )}
+          {game.mode === "minigolf" && game.lastHoleScores && !game.finished && (
+            <p className="rounded-xl border border-accent/40 bg-accent/10 px-3 py-2 text-center text-sm font-semibold" aria-live="polite">
+              {t("party.golf.holeDone")}: {game.players.map((p, i) => `${p.name} ${game.lastHoleScores![i]}`).join(" · ")}
+            </p>
+          )}
+          {game.mode === "vault" && !game.finished && (
+            <VaultView
+              lockCount={player.code.length}
+              unlocked={player.unlocked}
+              lo={player.lo}
+              hi={player.hi}
+              labels={{ lock: t("party.vault.lock"), between: t("party.vault.between") }}
+            />
           )}
 
           <ul className="space-y-1.5">

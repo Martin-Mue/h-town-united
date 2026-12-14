@@ -89,6 +89,16 @@ export function partyBotAim(state: PartyState, level: BotLevel, random: () => nu
     }
     case "battleship":
       return battleshipAim(state, level, random);
+    case "minigolf": {
+      // The next field of the hole, the cup last.
+      const field = state.course[state.hole].fields[player.ballAt];
+      return { base: cellNumber(field), multiplier: cellMultiplier(field) };
+    }
+    case "vault": {
+      // Halves the range the secret number can still be in, like a person cracking a safe would.
+      const guess = Math.min(20, Math.max(1, Math.floor((player.lo + player.hi) / 2)));
+      return { base: guess, multiplier: 1 };
+    }
     default: {
       // Killer: first the own number, then the number of the weakest other player still in.
       const zone = state.options.killerZone === "double" ? 2 : 1;

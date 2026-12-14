@@ -1614,4 +1614,24 @@ export const CHANGELOG: ChangelogEntry[] = [
       tr: "Tekli, çift ve üçlü artık ayrı alanlar; isabette fazladan ok, bull salvosu ve sıcak ipuçları da var. Üç varyant (Klasik, Halkalı, Pro) ve tüm ayarlar „Daha fazla ayar“ altında. İsabetlerin ve batan gemilerin efekti ve sesi var, her filo hangi gemi tiplerinin hâlâ yüzdüğünü gösterir. Shanghai artık varsayılan olarak 1–20 arası oynanır (daha kısası seçilebilir).",
     },
   },
+  {
+    id: "2026-12-15-party-minigolf-vault",
+    date: "2026-12-15",
+    title: {
+      de: "Neue Party-Spiele: Minigolf und Vault Cracker",
+      en: "New party games: Minigolf and Vault Cracker",
+      fr: "Nouveaux jeux de soirée : Minigolf et Vault Cracker",
+      pl: "Nowe gry imprezowe: Minigolf i Vault Cracker",
+      nl: "Nieuwe partyspellen: Minigolf en Vault Cracker",
+      tr: "Yeni parti oyunları: Minigolf ve Vault Cracker",
+    },
+    description: {
+      de: "Minigolf: Jede Bahn ist eine Reihe von Feldern (mit Triple und Doppel), die du nacheinander triffst, bis der Ball im Loch liegt. Abkürzungen, Rough und Wasser, drei Schwierigkeiten, 3 bis 9 Bahnen. Vault Cracker: Knacke deinen Tresor, indem du die geheimen Zahlen erratest, das Spiel sagt höher oder niedriger. Beide laufen auch gegen Bots. Dazu hat Gotcha jetzt Master Out.",
+      en: "Minigolf: every hole is a row of fields (with trebles and doubles) you hit one after the other until the ball is in the cup. Shortcuts, rough and water, three difficulties, 3 to 9 holes. Vault Cracker: crack your vault by guessing the secret numbers, the game says higher or lower. Both can be played against bots. Gotcha also gets master out.",
+      fr: "Minigolf : chaque trou est une suite de cases (avec triples et doubles) à toucher l'une après l'autre jusqu'à ce que la balle soit dans le trou. Raccourcis, rough et eau, trois difficultés, 3 à 9 trous. Vault Cracker : ouvre ton coffre en devinant les numéros secrets, le jeu dit plus haut ou plus bas. Les deux se jouent aussi contre des bots. Gotcha a maintenant le master out.",
+      pl: "Minigolf: każdy dołek to kolejne pola (z potrójnymi i podwójnymi), które trafiasz po kolei, aż piłka wpadnie do dołka. Skróty, rough i woda, trzy poziomy trudności, od 3 do 9 dołków. Vault Cracker: otwórz sejf, zgadując tajne liczby, gra mówi wyżej lub niżej. Oba działają też z botami. Gotcha ma teraz master out.",
+      nl: "Minigolf: elke baan is een rij velden (met triple en dubbel) die je na elkaar raakt tot de bal in het gat ligt. Snelwegen, rough en water, drie moeilijkheden, 3 tot 9 banen. Vault Cracker: kraak je kluis door de geheime getallen te raden, het spel zegt hoger of lager. Beide kun je ook tegen bots spelen. Gotcha heeft nu ook master out.",
+      tr: "Minigolf: her delik, top deliğe girene kadar sırayla vurduğun alanlardan (üçlü ve çiftli) oluşur. Kısayollar, rough ve su, üç zorluk, 3 ila 9 delik. Vault Cracker: gizli sayıları tahmin ederek kasanı aç, oyun daha yüksek ya da düşük der. İkisi de botlara karşı oynanabilir. Gotcha'ya da master out geldi.",
+    },
+  },
 ];

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  allCells, applyPartyDart, canPlaceShip, cellLabel, createPartyGame, currentPartyTarget, drawKillerNumbers, fleetLengths, passPartyTurn, randomFleet, seaCell, shipCells, shipsAfloat, toPartyDart, totalRounds, turnLimit, BATTLESHIP_PRESETS,
+  allCells, applyPartyDart, golfTotal, canPlaceShip, cellLabel, createPartyGame, currentPartyTarget, drawKillerNumbers, fleetLengths, passPartyTurn, randomFleet, seaCell, shipCells, shipsAfloat, toPartyDart, totalRounds, turnLimit, BATTLESHIP_PRESETS,
   CLOCK_TARGETS, DEFAULT_PARTY_OPTIONS, HALVE_IT_START, HALVE_IT_TARGETS, type PartyState,
 } from "./partyGames";
 
@@ -336,5 +336,118 @@ describe("Gotcha", () => {
     expect(won.finished).toBe(true);
     expect(won.winners).toEqual([0]);
     expect(applyPartyDart(near("single"), 20, 1).finished).toBe(true);
+  });
+});
+
+describe("Minigolf", () => {
+  const options = { ...DEFAULT_PARTY_OPTIONS, minigolf: { holes: 2, difficulty: "normal" as const, maxStrokes: 5, shortcuts: true } };
+  const start = (opts = options) => {
+    const s = createPartyGame("minigolf", ["A", "B"], opts);
+    s.course = [{ fields: ["20S", "5T", "12D"], par: 3 }, { fields: ["1S", "18D"], par: 2 }];
+    return s;
+  };
+
+  it("makes holes with distinct numbers, hard ones ending on a double or the bullseye", () => {
+    for (const difficulty of ["easy", "normal", "hard"] as const) {
+      const course = createPartyGame("minigolf", ["A", "B"], { ...DEFAULT_PARTY_OPTIONS, minigolf: { ...options.minigolf, holes: 9, difficulty } }).course;
+      expect(course).toHaveLength(9);
+      for (const hole of course) {
+        expect(hole.par).toBe(hole.fields.length);
+        const numbers = hole.fields.filter((f) => f !== "25D").map((f) => parseInt(f, 10));
+        expect(new Set(numbers).size).toBe(numbers.length);
+        if (difficulty === "easy") expect(hole.fields.every((f) => f.endsWith("S"))).toBe(true);
+        if (difficulty === "hard") expect(/D$/.test(hole.fields[hole.fields.length - 1])).toBe(true);
+      }
+    }
+  });
+
+  it("the ball rolls from field to field and goes in at the cup; every dart is a stroke", () => {
+    let s = applyPartyDart(start(), 20, 1);
+    expect(s.lastEvent).toEqual({ kind: "golf", result: "advance", cell: "20S" });
+    expect(s.players[0].ballAt).toBe(1);
+    s = applyPartyDart(s, 5, 3);
+    s = applyPartyDart(s, 12, 2);
+    expect(s.lastEvent).toEqual({ kind: "golf", result: "cup", cell: "12D" });
+    expect(s.current).toBe(1); // A is done with the hole, B tees off
+    expect(s.players[0].out).toBe(true);
+  });
+
+  it("the right number in the wrong ring is rough, the ball stays; off the board is water and costs a stroke", () => {
+    let s = applyPartyDart(start(), 20, 3);
+    expect(s.lastEvent).toMatchObject({ result: "rough" });
+    expect(s.players[0]).toMatchObject({ ballAt: 0, strokes: 1 });
+    s = applyPartyDart(s, 0, 1);
+    expect(s.lastEvent).toMatchObject({ result: "water" });
+    expect(s.players[0].strokes).toBe(3);
+    s = applyPartyDart(s, 7, 1);
+    expect(s.lastEvent).toMatchObject({ result: "swing" });
+  });
+
+  it("a later field of the hole is a shortcut, unless shortcuts are off", () => {
+    const s = applyPartyDart(start(), 5, 3);
+    expect(s.lastEvent).toMatchObject({ result: "shortcut" });
+    expect(s.players[0].ballAt).toBe(2);
+    const off = applyPartyDart(start({ ...options, minigolf: { ...options.minigolf, shortcuts: false } }), 5, 3);
+    expect(off.players[0].ballAt).toBe(0);
+    expect(applyPartyDart(start(), 12, 2).lastEvent).toMatchObject({ result: "cup" });
+  });
+
+  it("a player who has not holed after the stroke limit scores one more than the limit, and the game ends after the last hole", () => {
+    let s = start();
+    s = play(s, [[7, 1], [7, 1], [7, 1]]); // A: 3 strokes
+    s = play(s, [[20, 1], [5, 3], [12, 2]]); // B holes in 3
+    s = play(s, [[7, 1], [7, 1]]); // A: 5 strokes, out of strokes: hole over
+    expect(s.hole).toBe(1);
+    expect(s.lastHoleScores).toEqual([6, 3]);
+    expect(s.current).toBe(1); // tee-off rotates
+    s = play(s, [[1, 1], [18, 2]]); // B holes in 2
+    s = play(s, [[1, 1], [18, 2]]); // A holes in 2
+    expect(s.finished).toBe(true);
+    expect(s.players.map(golfTotal)).toEqual([8, 5]);
+    expect(s.winners).toEqual([1]);
+  });
+});
+
+describe("Vault Cracker", () => {
+  const options = { ...DEFAULT_PARTY_OPTIONS, vault: { locks: 3, bullHelp: true } };
+  const start = () => {
+    const s = createPartyGame("vault", ["A", "B"], options);
+    s.players[0].code = [10, 4, 17];
+    s.players[1].code = [3, 3, 3];
+    return s;
+  };
+
+  it("gives every player their own vault of different secret numbers", () => {
+    const s = createPartyGame("vault", ["A", "B"], { ...options, vault: { locks: 5, bullHelp: false } });
+    for (const p of s.players) {
+      expect(p.code).toHaveLength(5);
+      expect(new Set(p.code).size).toBe(5);
+      expect(p.code.every((n) => n >= 1 && n <= 20)).toBe(true);
+    }
+  });
+
+  it("says whether the secret number is higher or lower and narrows the range down", () => {
+    let s = applyPartyDart(start(), 5, 1);
+    expect(s.lastEvent).toEqual({ kind: "vault", result: "higher", number: 5 });
+    s = applyPartyDart(s, 15, 3);
+    expect(s.lastEvent).toEqual({ kind: "vault", result: "lower", number: 15 });
+    expect([s.players[0].lo, s.players[0].hi]).toEqual([5, 15]);
+    s = applyPartyDart(s, 10, 1);
+    expect(s.lastEvent).toMatchObject({ result: "open" });
+    expect(s.players[0]).toMatchObject({ unlocked: 1, lo: 0, hi: 21 });
+  });
+
+  it("the first to open every lock wins", () => {
+    const s = play(start(), [[10, 1], [4, 1], [17, 2]]);
+    expect(s.finished).toBe(true);
+    expect(s.winners).toEqual([0]);
+  });
+
+  it("the bull helps only when switched on: outer bull tells odd or even, bullseye opens the lock", () => {
+    expect(applyPartyDart(start(), 25, 1).lastEvent).toEqual({ kind: "vault", result: "even", number: 25 });
+    expect(applyPartyDart(start(), 50, 1).players[0].unlocked).toBe(1);
+    const off = createPartyGame("vault", ["A"], DEFAULT_PARTY_OPTIONS);
+    expect(applyPartyDart(off, 50, 1).lastEvent).toMatchObject({ result: "none" });
+    expect(applyPartyDart(start(), 0, 1).lastEvent).toMatchObject({ result: "none" });
   });
 });
