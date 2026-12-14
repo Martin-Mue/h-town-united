@@ -1,10 +1,11 @@
 import { Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ChoiceChip from "@/components/game/setup/ChoiceChip";
+import PartyModeCards from "@/components/party/PartyModeCards";
 import BattleshipSettings from "@/components/party/BattleshipSettings";
 import { useLanguage } from "@/contexts/LanguageContext";
 import {
-  GOTCHA_TARGETS, MINIGOLF_HOLE_CHOICES, MINIGOLF_MAX_STROKES, PARTY_MODES, SHANGHAI_ROUND_CHOICES, VAULT_LOCK_CHOICES,
+  GOTCHA_TARGETS, MINIGOLF_HOLE_CHOICES, MINIGOLF_MAX_STROKES, SHANGHAI_ROUND_CHOICES, VAULT_LOCK_CHOICES,
   type PartyMode, type PartyOptions,
 } from "@/utils/partyGames";
 
@@ -21,13 +22,7 @@ const PartySetupOptions = ({ mode, onModeChange, options, onOptionsChange: setOp
   return (
     <>
       <section className="space-y-2">
-        <div className="grid grid-cols-2 gap-2">
-          {PARTY_MODES.map((m) => (
-            <ChoiceChip key={m} selected={mode === m} onClick={() => onModeChange(m)} className="h-[56px] rounded-2xl font-display text-lg font-bold">
-              {t(`party.mode.${m}`)}
-            </ChoiceChip>
-          ))}
-        </div>
+        <PartyModeCards mode={mode} onModeChange={onModeChange} />
         <p className="rounded-2xl border border-border bg-card px-4 py-3 text-sm text-muted-foreground">{t(`party.rules.${mode}`)}</p>
       </section>
 
