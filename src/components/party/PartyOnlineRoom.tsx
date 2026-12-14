@@ -16,11 +16,12 @@ import { INPUT_ICONS } from "@/components/party/inputIcons";
 import PartyPlayScreen from "@/components/party/PartyPlayScreen";
 import type { DetectedDart } from "@/components/game/LiveCamera";
 import {
-  ROOM_IDLE_ABORT_SECONDS, StaleRoomError, abortIdleRoom, addRoomBot, beginRoom, leaveRoom, probeRoomShot, removeRoomSeat, setRoomInput, setRoomSecret, startRoom,
+  ROOM_IDLE_ABORT_SECONDS, StaleRoomError, abortIdleRoom, addRoomBot, beginRoom, leaveRoom, probeRoomShot, removeRoomSeat, setRoomBotLevel, setRoomInput, setRoomSecret, startRoom,
   type OnlineRoomPlayer,
 } from "@/lib/onlineRooms";
 import type { BotLevel } from "@/types/game";
 import { createPartyGame, passPartyTurn, turnLimit, DEFAULT_PARTY_OPTIONS, type PartyMode, type PartyOptions, type PartyState, type ShotReport } from "@/utils/partyGames";
+import { BOT_NAME_KEYS } from "@/utils/botLevelNames";
 import { throwPartyBotDart } from "@/utils/partyBot";
 import { partySoundsEnabled, playTurnSwitchSound } from "@/utils/sounds";
 import { applyPartyDartOnline, createPartySecret, maskPartyState, partyNeedsSecrets, revealAllSeats, unmaskSeat, type PartySecret } from "@/utils/partyOnline";
@@ -202,7 +203,15 @@ const PartyOnlineRoom = ({ roomId }: { roomId: string }) => {
         <section className="space-y-2" aria-label={t("party.players")}>
           {Array.from({ length: room.max_seats }, (_, seat) => {
             const p = players.find((x) => x.seat === seat);
-            return <OnlineRoomSeat key={seat} player={p} canRemove={isHost && !!p && seat !== 0} onRemove={() => void removeRoomSeat(roomId, seat).then(refresh).catch(fail)} />;
+            return (
+              <OnlineRoomSeat
+                key={seat}
+                player={p}
+                canRemove={isHost && !!p && seat !== 0}
+                onRemove={() => void removeRoomSeat(roomId, seat).then(refresh).catch(fail)}
+                onBotLevelChange={isHost && p?.bot_level ? (level) => void setRoomBotLevel(roomId, seat, level, t(BOT_NAME_KEYS[level])).then(refresh).catch(fail) : undefined}
+              />
+            );
           })}
           {isHost && players.length < room.max_seats && (
             <div className="grid grid-cols-2 gap-2">

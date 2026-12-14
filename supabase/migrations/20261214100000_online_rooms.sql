@@ -221,6 +221,21 @@ begin
   update public.online_rooms set updated_at = now() where id = _room_id;
 end; $$;
 
+-- Gastgeber: die Stärke (und den Anzeigenamen) eines Bot-Platzes in der Lobby ändern.
+create or replace function public.set_online_room_bot_level(_room_id uuid, _seat int, _level text, _name text)
+returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if _level not in ('easy', 'medium', 'hard', 'elite', 'legendary') then raise exception 'Invalid bot level'; end if;
+  if not exists (select 1 from public.online_rooms where id = _room_id and host_user_id = auth.uid() and status = 'lobby') then
+    raise exception 'Only the host can change an open room';
+  end if;
+  update public.online_room_players
+    set bot_level = _level, name = left(coalesce(nullif(btrim(_name), ''), name), 30)
+    where room_id = _room_id and seat = _seat and user_id is null;
+  update public.online_rooms set updated_at = now() where id = _room_id;
+end; $$;
+
 create or replace function public.remove_online_room_seat(_room_id uuid, _seat int)
 returns void
 language plpgsql security definer set search_path = public as $$
@@ -395,6 +410,7 @@ begin
     'leave_online_room(uuid)',
     'add_online_room_bot(uuid, text, text)',
     'remove_online_room_seat(uuid, int)',
+    'set_online_room_bot_level(uuid, int, text, text)',
     'set_online_room_input(uuid, text)',
     'set_online_room_secret(uuid, int, jsonb)',
     'begin_online_room(uuid, boolean)',

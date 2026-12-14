@@ -116,6 +116,7 @@ export const createRoom = async (game: string, config: Record<string, unknown>, 
 export const joinRoom = async (roomId: string, myName: string): Promise<number> => Number(await rpc("join_online_room", { _room_id: roomId, _my_name: myName }));
 export const leaveRoom = async (roomId: string): Promise<void> => { await rpc("leave_online_room", { _room_id: roomId }); };
 export const addRoomBot = async (roomId: string, name: string, level: string): Promise<void> => { await rpc("add_online_room_bot", { _room_id: roomId, _name: name, _level: level }); };
+export const setRoomBotLevel = async (roomId: string, seat: number, level: string, name: string): Promise<void> => { await rpc("set_online_room_bot_level", { _room_id: roomId, _seat: seat, _level: level, _name: name }); };
 export const removeRoomSeat = async (roomId: string, seat: number): Promise<void> => { await rpc("remove_online_room_seat", { _room_id: roomId, _seat: seat }); };
 export const setRoomInput = async (roomId: string, method: InputMethod): Promise<void> => { await rpc("set_online_room_input", { _room_id: roomId, _method: method }); };
 export const setRoomSecret = async (roomId: string, seat: number, data: unknown): Promise<void> => { await rpc("set_online_room_secret", { _room_id: roomId, _seat: seat, _data: data }); };

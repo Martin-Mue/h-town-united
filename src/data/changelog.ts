@@ -1734,4 +1734,24 @@ export const CHANGELOG: ChangelogEntry[] = [
       tr: "Minigolf: top parkurda yuvarlanır, ayrıca par renkli bir skor kartı var. Vault Cracker: olası sayıları daraltan bir kadran, daha yüksek/daha düşük okları ve açılan kilitler. Oyun seçimi artık simgeli ve kısa açıklamalı kartlar gösteriyor. Ayrıca yeni sesler, gemi batınca ve kazanınca konfeti ve çevrimiçi sıra sende olunca kısa bir titreşim.",
     },
   },
+  {
+    id: "2026-12-15-room-bot-levels",
+    date: "2026-12-15",
+    title: {
+      de: "Bot-Stärke pro Platz im Online-Raum",
+      en: "Bot strength per seat in online rooms",
+      fr: "Niveau du bot par place dans la salle en ligne",
+      pl: "Siła bota na każde miejsce w pokoju online",
+      nl: "Botsterkte per plek in de online kamer",
+      tr: "Çevrimiçi odada her koltuk için bot seviyesi",
+    },
+    description: {
+      de: "In der Lobby eines Online-Raums wählt der Gastgeber für jeden Bot-Platz einzeln die Stärke, auch noch kurz vor dem Start.",
+      en: "In the lobby of an online room the host picks the strength of every bot seat separately, even right before the start.",
+      fr: "Dans le lobby d'une salle en ligne, l'hôte choisit le niveau de chaque bot séparément, même juste avant le départ.",
+      pl: "W lobby pokoju online gospodarz wybiera siłę każdego bota osobno, nawet tuż przed startem.",
+      nl: "In de lobby van een online kamer kiest de gastheer per bot-plek de sterkte, ook vlak voor de start.",
+      tr: "Çevrimiçi odanın lobisinde ev sahibi her bot koltuğunun seviyesini ayrı ayrı seçer, başlamadan hemen önce bile.",
+    },
+  },
 ];
