@@ -30,6 +30,7 @@ import { clubHasFeature } from "@/lib/planFeatures";
 import { useAuth } from "@/contexts/AuthContext";
 import { useOnlineRoom } from "@/hooks/useOnlineRoom";
 import { submitRoomProgress } from "@/lib/onlineRooms";
+import { drillDrawRandom, duelSeedOf } from "@/lib/drillRandom";
 import { TrainingDuelOpenRooms, TrainingDuelRoomScreen, TrainingDuelStandings, TrainingDuelStart } from "@/components/training/TrainingDuel";
 import {
   type TrainingDrill,
@@ -120,8 +121,8 @@ const DRILL_PROGRESS_PILL_CLASS = "rounded-full border px-3 py-1 font-display te
 const VALID_CHECKOUTS = Object.keys(CHECKOUT_ROUTES).map(Number);
 
 /** Generates a random checkout that's actually achievable in 3 darts. */
-function randomCheckout(): number {
-  return VALID_CHECKOUTS[Math.floor(Math.random() * VALID_CHECKOUTS.length)];
+function randomCheckout(random: () => number = Math.random): number {
+  return VALID_CHECKOUTS[Math.floor(random() * VALID_CHECKOUTS.length)];
 }
 
 /** Given a FINISHED drill state, returns the comparable result for this run, or null if this
@@ -173,16 +174,16 @@ function computeRecordCandidate(drillId: string, state: DrillState, t: (key: str
 }
 
 /** Generates a random random-score target: {base, mul, label} */
-function randomTarget(t: (key: string) => string): { base: number; mul: number; label: string } {
-  const roll = Math.random();
+function randomTarget(t: (key: string) => string, random: () => number = Math.random): { base: number; mul: number; label: string } {
+  const roll = random();
   if (roll < 0.15) {
     // Bull / Bullseye
-    return Math.random() < 0.5
+    return random() < 0.5
       ? { base: 25, mul: 1, label: `${t("game.bull")} (25)` }
       : { base: 25, mul: 2, label: `${t("game.bullseye")} (50)` };
   }
-  const base = Math.floor(Math.random() * 20) + 1;
-  const mulRoll = Math.random();
+  const base = Math.floor(random() * 20) + 1;
+  const mulRoll = random();
   if (mulRoll < 0.55) return { base, mul: 1, label: `S${base}` };
   if (mulRoll < 0.85) return { base, mul: 2, label: `D${base}` };
   return { base, mul: 3, label: `T${base}` };
@@ -191,6 +192,9 @@ function randomTarget(t: (key: string) => string): { base: number; mul: number; 
 /** Active drill state */
 interface DrillState {
   drillId: string;
+  /** Duel rooms: the seed every device draws its random targets from, and how many were drawn so far (see lib/drillRandom). */
+  seed?: number | null;
+  targetsDrawn?: number;
   dartsThrown: number;
   dartsThisRound: number;
   hits: number;
@@ -361,13 +365,15 @@ const TrainingPage = () => {
     : TRAINING_DRILLS.filter((d) => d.category === filterCategory);
 
   /** Start an active drill session */
-  const startDrill = (drill: TrainingDrill, config: DrillConfig = drillConfig) => {
+  const startDrill = (drill: TrainingDrill, config: DrillConfig = drillConfig, seed: number | null = null) => {
     trackUsage("training_start");
     setBrokeRecord(false);
     setRtcFlash(false);
     setUndoStack([]);
     const state: DrillState = {
       drillId: drill.id,
+      seed,
+      targetsDrawn: 0,
       dartsThrown: 0,
       dartsThisRound: 0,
       hits: 0,
@@ -405,7 +411,8 @@ const TrainingPage = () => {
         state.remaining = PRESSURE_CHECKOUTS[0];
         break;
       case "random-finish": {
-        const val = randomCheckout();
+        const val = randomCheckout(drillDrawRandom(seed, 0));
+        state.targetsDrawn = 1;
         state.remaining = val;
         state.currentTarget = val;
         break;
@@ -461,7 +468,8 @@ const TrainingPage = () => {
         state.count180 = 0;
         break;
       case "random-score": {
-        const randTarget = randomTarget(t);
+        const randTarget = randomTarget(t, drillDrawRandom(seed, 0));
+        state.targetsDrawn = 1;
         state.randomBase = randTarget.base;
         state.randomMul = randTarget.mul;
         state.randomLabel = randTarget.label;
@@ -612,7 +620,8 @@ const TrainingPage = () => {
           if (newRemaining === 0) {
             updated.hits++;
             // Generate next random checkout
-            const next = randomCheckout();
+            const next = randomCheckout(drillDrawRandom(prev.seed, prev.targetsDrawn ?? 0));
+            updated.targetsDrawn = (prev.targetsDrawn ?? 0) + 1;
             updated.remaining = next;
             updated.currentTarget = next;
             updated.dartsThisRound = 0;
@@ -622,14 +631,16 @@ const TrainingPage = () => {
             }
           } else if (newRemaining < 0 || newRemaining === 1) {
             // Bust — already certain, reset right away instead of waiting out the rest of this visit
-            const next = randomCheckout();
+            const next = randomCheckout(drillDrawRandom(prev.seed, prev.targetsDrawn ?? 0));
+            updated.targetsDrawn = (prev.targetsDrawn ?? 0) + 1;
             updated.remaining = next;
             updated.currentTarget = next;
             updated.dartsThisRound = 0;
           } else {
             updated.remaining = newRemaining;
             if (newDartsThisRound >= 3) {
-              const next = randomCheckout();
+              const next = randomCheckout(drillDrawRandom(prev.seed, prev.targetsDrawn ?? 0));
+              updated.targetsDrawn = (prev.targetsDrawn ?? 0) + 1;
               updated.remaining = next;
               updated.currentTarget = next;
               updated.dartsThisRound = 0;
@@ -981,7 +992,8 @@ const TrainingPage = () => {
 
         // Random Score: draw new target
         if (selectedDrill.id === "random-score") {
-          const randTarget = randomTarget(t);
+          const randTarget = randomTarget(t, drillDrawRandom(prev.seed, prev.targetsDrawn ?? 0));
+          updated.targetsDrawn = (prev.targetsDrawn ?? 0) + 1;
           updated.randomBase = randTarget.base;
           updated.randomMul = randTarget.mul;
           updated.randomLabel = randTarget.label;
@@ -1112,12 +1124,14 @@ const TrainingPage = () => {
         case "random-finish": {
           if (newRemaining === 0) {
             updated.hits = prev.hits + 1;
-            const next = randomCheckout();
+            const next = randomCheckout(drillDrawRandom(prev.seed, prev.targetsDrawn ?? 0));
+            updated.targetsDrawn = (prev.targetsDrawn ?? 0) + 1;
             updated.remaining = next;
             updated.currentTarget = next;
             if (updated.hits >= 10) updated.finished = true;
           } else {
-            const next = randomCheckout();
+            const next = randomCheckout(drillDrawRandom(prev.seed, prev.targetsDrawn ?? 0));
+            updated.targetsDrawn = (prev.targetsDrawn ?? 0) + 1;
             updated.remaining = next;
             updated.currentTarget = next;
           }
@@ -1173,7 +1187,7 @@ const TrainingPage = () => {
     const config = (duelRoom.config as { drillConfig?: DrillConfig }).drillConfig ?? {};
     setDrillConfig(config);
     setSelectedDrill(drill);
-    startDrill(drill, config);
+    startDrill(drill, config, duelSeedOf(duelRoom.config));
     // startDrill is a plain function of this component; the room id guard above makes this run once per room
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [duelActive, duelRoom, drillState]);

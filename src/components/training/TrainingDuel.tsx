@@ -15,6 +15,7 @@ import {
   RoomsUnavailableError, beginRoom, createTrainingRoom, isMyRoom, joinRoom, leaveRoom, loadOpenRooms, removeRoomSeat, startRoom,
   type OnlineRoomPlayer, type OnlineRoomRow,
 } from "@/lib/onlineRooms";
+import { newDuelSeed } from "@/lib/drillRandom";
 import { allFinished, trainingStandings } from "@/lib/trainingDuel";
 import { TRAINING_DRILLS } from "@/lib/trainingRecords";
 import { useOnlineUserIds } from "@/lib/clubPresence";
@@ -70,7 +71,7 @@ export const TrainingDuelStart = ({ drillId, drillConfig, onOpened }: { drillId:
     if (!me) { toast({ title: t("party.online.needProfile"), variant: "destructive" }); return; }
     setBusy(true);
     try {
-      const roomId = await createTrainingRoom(drillId, { drillConfig }, seats, me.name);
+      const roomId = await createTrainingRoom(drillId, { drillConfig, seed: newDuelSeed() }, seats, me.name);
       if (invited.length > 0) notifyTrainingDuelInvited(invited, me.name, drillName(drillId), roomId);
       onOpened(roomId);
     } catch (e) {

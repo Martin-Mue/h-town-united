@@ -1774,4 +1774,24 @@ export const CHANGELOG: ChangelogEntry[] = [
       tr: "Çevrimiçi parti oyunlarında kendi sıranda son atışını geri alabilirsin; herkes hemen görür. Amiral Battı'da yapılan atış geri alınamaz, çünkü sunucu sonucu zaten söyledi.",
     },
   },
+  {
+    id: "2026-12-15-duel-shared-targets",
+    date: "2026-12-15",
+    title: {
+      de: "Gleiche Zufallsziele im Trainingsduell",
+      en: "Identical random targets in training duels",
+      fr: "Mêmes cibles aléatoires dans les duels d'entraînement",
+      pl: "Takie same losowe cele w pojedynkach treningowych",
+      nl: "Dezelfde willekeurige doelen in trainingsduels",
+      tr: "Antrenman düellolarında aynı rastgele hedefler",
+    },
+    description: {
+      de: "Bei Zufallsübungen wie Random Finish und Random Score bekommen im Duell-Raum jetzt alle Spieler genau dieselben Ziele in derselben Reihenfolge.",
+      en: "In random drills like Random Finish and Random Score every player in a duel room now gets exactly the same targets in the same order.",
+      fr: "Dans les exercices aléatoires comme Random Finish et Random Score, tous les joueurs d'une salle de duel reçoivent désormais exactement les mêmes cibles dans le même ordre.",
+      pl: "W losowych ćwiczeniach, jak Random Finish i Random Score, wszyscy gracze w pokoju pojedynku dostają teraz dokładnie te same cele w tej samej kolejności.",
+      nl: "Bij willekeurige oefeningen zoals Random Finish en Random Score krijgen alle spelers in een duelkamer nu precies dezelfde doelen in dezelfde volgorde.",
+      tr: "Random Finish ve Random Score gibi rastgele alıştırmalarda düello odasındaki tüm oyuncular artık aynı hedefleri aynı sırayla alır.",
+    },
+  },
 ];
