@@ -1654,4 +1654,24 @@ export const CHANGELOG: ChangelogEntry[] = [
       tr: "Tüm parti oyunları artık oklarını Autodarts tahtasından alabilir. Oyun DartSpot’ta çalışır, Autodarts’ta parti oyunu başlatılmaz (orada yalnızca ücretli). Başlangıçta „Elle” yerine „Autodarts” seç.",
     },
   },
+  {
+    id: "2026-12-15-konrad-voice",
+    date: "2026-12-15",
+    title: {
+      de: "Konrad spricht die Ansagen",
+      en: "Konrad speaks the calls",
+      fr: "Konrad dit les annonces",
+      pl: "Konrad czyta zapowiedzi",
+      nl: "Konrad spreekt de aankondigingen",
+      tr: "Anonsları Konrad okuyor",
+    },
+    description: {
+      de: "Alle Zahlen und Ansagen spricht jetzt die Stimme Konrad, überall wo der Browser sie hat (Microsoft Edge). Die deutschen Ansagetexte sind natürlicher und freundlicher geworden, zum Beispiel beim Maximum, Checkout und Bust. In den Einstellungen steht, ob Konrad auf deinem Gerät verfügbar ist.",
+      en: "Every number and call is now spoken by the Konrad voice wherever the browser has it (Microsoft Edge). The German call texts sound more natural and friendly, for example on a maximum, checkout and bust. Settings tell you whether Konrad is available on your device.",
+      fr: "Tous les chiffres et annonces sont maintenant dits par la voix Konrad là où le navigateur l'a (Microsoft Edge). Les textes allemands sont plus naturels et plus chaleureux. Les réglages indiquent si Konrad est disponible sur ton appareil.",
+      pl: "Wszystkie liczby i zapowiedzi czyta teraz głos Konrad, tam gdzie przeglądarka go ma (Microsoft Edge). Niemieckie teksty zapowiedzi są bardziej naturalne i przyjazne. W ustawieniach zobaczysz, czy Konrad jest dostępny na Twoim urządzeniu.",
+      nl: "Alle getallen en aankondigingen worden nu door de stem Konrad uitgesproken waar de browser hem heeft (Microsoft Edge). De Duitse teksten klinken natuurlijker en vriendelijker. In de instellingen zie je of Konrad op je apparaat beschikbaar is.",
+      tr: "Tüm sayıları ve anonsları artık tarayıcının sunduğu yerde (Microsoft Edge) Konrad sesi okuyor. Almanca anons metinleri daha doğal ve samimi. Ayarlarda Konrad'ın cihazında olup olmadığını görürsün.",
+    },
+  },
 ];

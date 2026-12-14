@@ -65,6 +65,23 @@ if (typeof window !== "undefined" && "speechSynthesis" in window) {
   window.speechSynthesis.addEventListener?.("voiceschanged", refreshVoiceCache);
 }
 
+/** Edge ships the neural voice "Microsoft Conrad Online (Natural) - German (Germany)"; other browsers do not have it. */
+const isKonrad = (v: SpeechSynthesisVoice): boolean => /\b[ck]onrad\b/i.test(v.name) && !!v.lang?.toLowerCase().startsWith("de");
+const KONRAD_BONUS = 40;
+
+/** Whether this browser has the Konrad voice, for the hint in the settings. */
+export function hasKonradVoice(): boolean {
+  refreshVoiceCache();
+  return !!voiceCache?.some(isKonrad);
+}
+
+/** Calls back when the browser finishes loading its voices (they arrive late, mostly in Edge and Chrome). */
+export function onVoicesChanged(callback: () => void): () => void {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return () => {};
+  window.speechSynthesis.addEventListener?.("voiceschanged", callback);
+  return () => window.speechSynthesis.removeEventListener?.("voiceschanged", callback);
+}
+
 function pickGermanVoice(): SpeechSynthesisVoice | undefined {
   refreshVoiceCache();
   const voices = voiceCache;
@@ -76,7 +93,7 @@ function pickGermanVoice(): SpeechSynthesisVoice | undefined {
   // audible, not just the text style. "yoda" also defaults to the male bias (a deeper voice
   // reads more like a real caller than the higher-pitched female voices most engines ship as
   // their first option) — only an explicit "female" pick asks for the female-leaning voice.
-  const MALE_NAME_HINTS = ["stefan", "conrad", "ralf", "klaus", "male", "markus", "florian"];
+  const MALE_NAME_HINTS = ["stefan", "ralf", "klaus", "male", "markus", "florian"];
   const FEMALE_NAME_HINTS = ["katja", "hedda", "petra", "anna", "vicki", "marlene", "helena", "female"];
   const wantsFemale = callerVoice === "female";
   const wantsMale = !wantsFemale;
@@ -88,6 +105,8 @@ function pickGermanVoice(): SpeechSynthesisVoice | undefined {
       if (name.includes("google")) s += 2;
       if (v.localService === false) s += 1;
       if (wantsMale && MALE_NAME_HINTS.some((hint) => name.includes(hint))) s += 4;
+      // Konrad (Microsoft writes it "Conrad") is the voice of every announcement, number or phrase, wherever the browser has it.
+      if (wantsMale && isKonrad(v)) s += KONRAD_BONUS;
       if (wantsFemale && FEMALE_NAME_HINTS.some((hint) => name.includes(hint))) s += 4;
       return s;
     };
@@ -246,32 +265,32 @@ export function germanNumberWords(n: number): string {
 // nudging one flat sentence's pitch by a few tenths ever could.
 const HYPE_180 = [
   "Einhundertachtzig!",
-  "One hundred and eighty!",
-  "Maximum!",
-  "Was für ein Wurf!",
-  "Da ist er! Der Maximum-Wurf!",
-  "Unfassbar — Maximum!",
-  "Wahnsinn! Einhundertachtzig!",
-  "Volle Kanne — Maximum!",
+  "Maximum! Einhundertachtzig!",
+  "Das Maximum! Drei Mal die Zwanzig, Wahnsinn!",
+  "Einhundertachtzig, besser geht es nicht!",
+  "Da ist er, der Maximum-Wurf!",
+  "Unglaublich! Einhundertachtzig!",
+  "Drei Dreifach-Zwanzig, das nenne ich Präzision!",
+  "Das Maximum, und das ganz locker!",
 ] as const;
 
 const HYPE_HIGH_TON = [
   "Riesig!",
   "Was für eine Runde!",
-  "Da geht die Post ab!",
+  "Das war ganz stark!",
   "Fast das Maximum!",
-  "Stark, richtig stark!",
+  "Sensationell gepunktet!",
 ] as const;
 
 const HYPE_TON_PLUS = [
   "Starker Wurf!",
   "Klasse Runde!",
   "Sauber getroffen!",
-  "Stark gepunktet!",
-  "Richtig stark!",
-  "Sehr ordentlich!",
+  "Über hundert, sehr gut!",
   "Das sitzt!",
-  "Gut gepunktet!",
+  "Richtig gut gepunktet!",
+  "Ordentlich, ganz ordentlich!",
+  "Gut gemacht!",
 ] as const;
 
 const HYPE_CHECKOUT = [
@@ -281,49 +300,46 @@ const HYPE_CHECKOUT = [
   "Perfekt ausgecheckt!",
   "Ins Schwarze getroffen!",
   "Sauber ausgecheckt!",
-  "Da ist die Tür zu!",
-  "Punktgenau!",
-  // A little cross-sport commentary flavor, mixed into the regular pool — generic sport-
-  // announcing idioms rather than a specific person's copyrighted catchphrase.
-  "Toooor! ...äh, Checkout!",
-  "Championship-Punkt — verwandelt!",
+  "Die Tür ist zu!",
+  "Punktgenau zum Leg!",
+  "Genau auf den Punkt, Leg gewonnen!",
 ] as const;
 
 /** Occasionally names the player directly on the checkout hype line for variety — a real caller doesn't say the same generic phrase every single leg. */
 const HYPE_CHECKOUT_NAMED = (name: string) => [
   `${name} macht das Leg klar!`,
-  `Da ist er, der Checkout von ${name}!`,
+  `Das war der Checkout von ${name}!`,
   `${name} schließt sauber ab!`,
+  `Stark, ${name}, das Leg gehört dir!`,
 ] as const;
 
 const HYPE_MATCH_WIN = [
   "gewinnt das Match!",
   "holt sich den Sieg!",
-  "macht den Deckel drauf!",
+  "macht den Sack zu!",
   "krönt sich zum Sieger!",
   "sichert sich den Sieg!",
-  "beendet die Partie!",
-  "steht als Sieger K.O. in der letzten Runde fest!",
+  "beendet die Partie als Sieger!",
 ] as const;
 
 const HYPE_BUST = [
-  "Autsch, daneben.",
-  "Das sitzt nicht — Bust.",
-  "Knapp vorbei — Bust.",
-  "Das war nichts — Bust.",
-  "Schade, Bust.",
+  "Leider Bust.",
+  "Das war zu viel, Bust.",
+  "Knapp vorbei, Bust.",
+  "Schade, überworfen, Bust.",
+  "Nicht ganz getroffen, Bust.",
 ] as const;
 
 // A weak (but not bust) round previously got zero commentary — just the bare number, unlike
 // every other outcome. The "kritische Sätze" requested for the common case of a merely-mediocre
 // round, not just full busts.
 const HYPE_LOW_SCORE = [
-  "Das ging auch schon besser.",
-  "Heute nicht der beste Wurfarm.",
-  "Da war noch Luft nach oben.",
-  "Schwacher Start in die Runde.",
+  "Das geht besser.",
+  "Da war mehr drin.",
+  "Noch etwas Luft nach oben.",
+  "Nicht ganz die Runde, die du wolltest.",
+  "Beim nächsten Mal sitzt es wieder.",
   "Das war eher bescheiden.",
-  "Na, das war wohl nicht der Plan.",
 ] as const;
 
 /** Cricket: hit the 3rd (or more) mark on a number this visit — closes it if no one else still has it open. */

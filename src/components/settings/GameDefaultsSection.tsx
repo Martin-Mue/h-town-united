@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Volume2, VolumeX, Mic, MicOff, Keyboard, Sparkles } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { getCallerVoice, setCallerVoice, type CallerVoice } from "@/utils/speech";
+import { getCallerVoice, hasKonradVoice, onVoicesChanged, setCallerVoice, type CallerVoice } from "@/utils/speech";
 import SettingsSection from "@/components/settings/SettingsSection";
 import SettingsRow from "@/components/settings/SettingsRow";
 import SegmentedControl from "@/components/settings/SegmentedControl";
@@ -46,6 +46,8 @@ const GameDefaultsSection = () => {
   const [soundOn, setSoundOn] = useState(() => readStored(SOUND_KEY) !== "false");
   const [walkonOn, setWalkonOn] = useState(() => readStored(WALKON_KEY) !== "false");
   const [voice, setVoice] = useState<CallerVoice>(() => getCallerVoice());
+  const [konrad, setKonrad] = useState(() => hasKonradVoice());
+  useEffect(() => onVoicesChanged(() => setKonrad(hasKonradVoice())), []);
 
   return (
     <SettingsSection>
@@ -82,6 +84,9 @@ const GameDefaultsSection = () => {
           columnsClassName="grid-cols-2 min-[400px]:grid-cols-4"
           surfaceClassName="bg-background"
         />
+        {voice !== "off" && voice !== "female" && (
+          <p className="mt-2 text-xs text-muted-foreground">{t(konrad ? "settings.konradFound" : "settings.konradMissing")}</p>
+        )}
       </SettingsRow>
 
       <SettingsRow
