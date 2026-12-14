@@ -1,10 +1,11 @@
-import { Flame, Rocket, Skull, Thermometer, Waves, type LucideIcon } from "lucide-react";
+import { Flame, Rocket, ShieldAlert, Skull, Thermometer, Waves, type LucideIcon } from "lucide-react";
 import type { PartyEvent } from "@/utils/partyGames";
 
 const LOOK: Partial<Record<PartyEvent["kind"], { icon: LucideIcon; className: string }>> = {
   hit: { icon: Flame, className: "border-destructive bg-destructive/15 text-destructive" },
   sunk: { icon: Skull, className: "border-destructive bg-destructive text-destructive-foreground" },
   water: { icon: Waves, className: "border-primary/40 bg-primary/10 text-primary" },
+  own: { icon: ShieldAlert, className: "border-accent bg-accent/15 text-accent" },
   near: { icon: Thermometer, className: "border-accent bg-accent/15 text-accent" },
   salvo: { icon: Rocket, className: "border-accent bg-accent/15 text-accent" },
 };

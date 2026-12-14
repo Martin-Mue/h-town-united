@@ -375,6 +375,7 @@ declare
   v_cells text[];
   v_covering jsonb := '[]'::jsonb;
   v_near boolean := false;
+  v_near_seats int[] := '{}'::int[];
   v_sunk boolean;
 begin
   if not exists (select 1 from public.online_rooms where id = _room_id and status = 'active' and club_id = public.current_club_id()) then
@@ -395,10 +396,12 @@ begin
         where substring(c from '^[0-9]+') = v_number and not (c = any (v_shots))
       ) then
         v_near := true;
+        if not (v_secret.seat = any (v_near_seats)) then v_near_seats := array_append(v_near_seats, v_secret.seat); end if;
       end if;
     end loop;
   end loop;
-  return jsonb_build_object('cell', _cell, 'covering', v_covering, 'near', v_near);
+  -- nearSeats: whose ships hide in another ring of the number (with friendly fire off the client ignores the shooter's own).
+  return jsonb_build_object('cell', _cell, 'covering', v_covering, 'near', v_near, 'nearSeats', to_jsonb(v_near_seats));
 end; $$;
 
 do $$

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import ChoiceChip from "@/components/game/setup/ChoiceChip";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { BATTLESHIP_PRESETS, fleetLengths, type BattleshipOptions } from "@/utils/partyGames";
+import { BATTLESHIP_PRESETS, fleetLengths, friendlyFireOn, type BattleshipOptions } from "@/utils/partyGames";
 
 const PRESETS = ["classic", "rings", "pro"] as const;
 const sameOptions = (a: BattleshipOptions, b: BattleshipOptions): boolean => JSON.stringify(a) === JSON.stringify(b);
@@ -30,6 +30,7 @@ const BattleshipSettings = ({ value, onChange }: { value: BattleshipOptions; onC
   const [open, setOpen] = useState(false);
   const set = (patch: Partial<BattleshipOptions>) => onChange({ ...value, ...patch });
   const rings = value.grid === "rings";
+  const friendly = friendlyFireOn(value);
 
   return (
     <section className="space-y-3 rounded-2xl border border-border bg-card px-4 py-3">
@@ -43,6 +44,13 @@ const BattleshipSettings = ({ value, onChange }: { value: BattleshipOptions; onC
           ))}
         </div>
         <p className="text-xs text-muted-foreground">{t(`party.ship.presetInfo.${rings ? (value.fleet === "large" && value.bullSalvo ? "pro" : "rings") : "classic"}`)}</p>
+      </div>
+
+      <div className="space-y-1.5">
+        <Row label={t("party.ship.friendlyFire")} value={friendly} onChange={(friendlyFire) => set({ friendlyFire })}
+          choices={[{ value: false, label: t("party.ship.ffOff") }, { value: true, label: t("party.ship.ffOn") }]} />
+        <p className="text-xs text-muted-foreground">{t(friendly ? "party.ship.ffInfo.on" : "party.ship.ffInfo.off")}</p>
+        <p className="text-xs text-muted-foreground">{t("party.ship.overlapInfo")}</p>
       </div>
 
       <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="flex w-full items-center justify-between rounded-xl border border-border px-3 py-2.5 text-sm font-medium hover:bg-muted">

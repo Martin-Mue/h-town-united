@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   allCells, applyPartyDart, golfTotal, canPlaceShip, cellLabel, createPartyGame, currentPartyTarget, drawKillerNumbers, fleetLengths, passPartyTurn, randomFleet, seaCell, shipCells, shipsAfloat, toPartyDart, totalRounds, turnLimit, BATTLESHIP_PRESETS,
-  CLOCK_TARGETS, DEFAULT_PARTY_OPTIONS, HALVE_IT_START, HALVE_IT_TARGETS, type PartyState,
+  CLOCK_TARGETS, DEFAULT_PARTY_OPTIONS, HALVE_IT_START, HALVE_IT_TARGETS, friendlyFireOn, type BattleshipOptions, type PartyState,
 } from "./partyGames";
 
 /** Throws a list of [number, multiplier] darts one after the other. */
@@ -195,7 +195,7 @@ describe("Battleship", () => {
   });
 
   it("reports water, a hit and a sunk ship, and a number can be shot at only once", () => {
-    let s = applyPartyDart(start(), 3, 1);
+    let s = applyPartyDart(start({ ...classic, battleship: { ...BATTLESHIP_PRESETS.classic, friendlyFire: true } }), 3, 1);
     expect(s.lastEvent).toEqual({ kind: "water", cell: "3" });
     s = applyPartyDart(s, 6, 3); // on the numbers grid the ring does not matter
     expect(s.lastEvent).toEqual({ kind: "hit", cell: "6" });
@@ -217,8 +217,9 @@ describe("Battleship", () => {
     expect(s.winners).toEqual([0]);
   });
 
-  it("hits on the own ship count against the shooter", () => {
-    let s = play(start(), [[4, 1], [13, 1], miss]);
+  it("with friendly fire on, hits on the own ship count against the shooter", () => {
+    const hot = { ...classic, battleship: { ...BATTLESHIP_PRESETS.classic, friendlyFire: true } };
+    let s = play(start(hot), [[4, 1], [13, 1], miss]);
     expect(shipsAfloat(s.players[0], s.shots)).toBe(1);
     expect(s.current).toBe(1);
     s = play(s, [[20, 1], [1, 1], [18, 1]]);
@@ -234,7 +235,8 @@ describe("Battleship", () => {
 
   it("with rings only the exact ring hits, and a hint says a ship hides in another ring of that number", () => {
     const ringFleets = [[["20T", "1T"]], [["5D", "12S"]]];
-    let s = applyPartyDart(start(rings, ringFleets), 20, 1); // single 20: the ship lies in the treble
+    const hot = { ...rings, battleship: { ...BATTLESHIP_PRESETS.rings, friendlyFire: true } };
+    let s = applyPartyDart(start(hot, ringFleets), 20, 1); // single 20: the ship lies in the treble (own ship, friendly fire on)
     expect(s.lastEvent).toEqual({ kind: "near", cell: "20S" });
     expect(s.hotNumbers).toEqual([20]);
     expect(seaCell(s, "20S")).toBe("miss");
@@ -261,6 +263,103 @@ describe("Battleship", () => {
     let t = start({ ...classic, battleship: { ...BATTLESHIP_PRESETS.classic, extraDarts: "hitSunk" } }, [[["4", "13"]], [["6"], ["10"], ["15"]]]);
     t = applyPartyDart(t, 6, 1); // sunk at once: two extra darts
     expect(turnLimit(t)).toBe(5);
+  });
+
+  it("the variants: classic and rings keep own ships safe, pro hits them; an old game without the setting counts as on", () => {
+    expect([BATTLESHIP_PRESETS.classic, BATTLESHIP_PRESETS.rings, BATTLESHIP_PRESETS.pro].map(friendlyFireOn)).toEqual([false, false, true]);
+    const { friendlyFire: _legacy, ...old } = BATTLESHIP_PRESETS.classic;
+    expect(friendlyFireOn(old as BattleshipOptions)).toBe(true);
+  });
+
+  describe("friendly fire off: a field with only the own ship in it", () => {
+    it("is not a shot: nothing is hit, the field stays open and everybody learns that a ship of the shooter lies there", () => {
+      let s = applyPartyDart(start(), 4, 1); // A's own patrol boat 4-13
+      expect(s.lastEvent).toEqual({ kind: "own", cell: "4" });
+      expect(s.shots).toEqual([]);
+      expect(seaCell(s, "4")).toBe("water");
+      expect(s.exposed).toEqual(["4"]);
+      expect(shipsAfloat(s.players[0], s.shots)).toBe(2);
+      expect(s.dartsThisTurn).toBe(1);
+      expect(s.shotLog).toEqual([{ by: 0, cell: "4", result: "own", hits: [{ seat: 0, sunk: false, length: 0 }] }]);
+      expect(s.stats?.[0]).toEqual({ shots: 0, hits: 0, sunk: 0, own: 1 });
+      expect(turnLimit(s)).toBe(3);
+      // The opponent can now shoot it, and it is a normal hit for A's ship.
+      s = play(s, [miss, miss]);
+      expect(s.current).toBe(1);
+      s = applyPartyDart(s, 4, 1);
+      expect(s.lastEvent).toEqual({ kind: "hit", cell: "4" });
+      expect(s.shotLog?.[1]).toMatchObject({ by: 1, result: "hit", hits: [{ seat: 0, sunk: false, length: 0 }] });
+    });
+
+    it("the shooter can never sink their own ship, only the others can", () => {
+      let s = play(start(), [[4, 1], [13, 1], [13, 3]]);
+      expect(s.shots).toEqual([]);
+      expect(shipsAfloat(s.players[0], s.shots)).toBe(2);
+      s = play(s, [[4, 1], [13, 1], miss]);
+      expect(s.players[0].out).toBe(false);
+      expect(s.shots).toEqual(["4", "13"]);
+      expect(s.shotLog?.at(-2)).toMatchObject({ by: 1, cell: "4", result: "hit" });
+      expect(s.shotLog?.at(-1)).toMatchObject({ by: 1, cell: "13", result: "sunk", hits: [{ seat: 0, sunk: true, length: 2 }] });
+      expect(s.stats?.[1]).toEqual({ shots: 2, hits: 2, sunk: 1, own: 0 });
+    });
+
+    it("gives no extra dart and no hot hint for the own ship", () => {
+      const o = { ...rings, battleship: { ...BATTLESHIP_PRESETS.rings, friendlyFire: false } };
+      const s = applyPartyDart(start(o, [[["20T", "1T"]], [["5D", "12S"]]]), 20, 1); // A shoots 20S, only A's own ship is in 20T
+      expect(s.lastEvent).toEqual({ kind: "water", cell: "20S" });
+      expect(s.hotNumbers).toEqual([]);
+      expect(turnLimit(applyPartyDart(s, 20, 3))).toBe(3); // 20T is own: no shot, no bonus
+    });
+  });
+
+  describe("ships of different players on the same field", () => {
+    // A and B both hide a ship on 6 (A: 6-10, B: 6-15); C has 2.
+    const overlap = [[["6", "10"]], [["6", "15"]], [["2"]]];
+    const three = (battleship: BattleshipOptions) => createPartyGame("battleship", ["A", "B", "C"], { ...classic, battleship }, Math.random, { fleets: overlap });
+
+    it("one dart hits all of them, and says whose they are", () => {
+      for (const friendlyFire of [true, false]) {
+        const s = applyPartyDart(three({ ...BATTLESHIP_PRESETS.classic, friendlyFire }), 6, 1);
+        expect(s.lastEvent).toEqual({ kind: "hit", cell: "6" });
+        expect(s.shotLog?.[0].hits).toEqual([{ seat: 0, sunk: false, length: 0 }, { seat: 1, sunk: false, length: 0 }]);
+        expect(s.exposed).toEqual([]);
+        expect(s.stats?.[0]).toMatchObject({ shots: 1, hits: 1, sunk: 0 });
+      }
+    });
+
+    it("with friendly fire off the shooter's own ship still goes down with the foreign one, but is never the only target", () => {
+      let s = play(three(BATTLESHIP_PRESETS.classic), [[6, 1], [10, 1], miss]); // A: 6 hits A and B; 10 is A's only
+      expect(s.shots).toEqual(["6"]); // 10 was own-only: no shot
+      expect(s.exposed).toEqual(["10"]);
+      s = play(s, [[15, 1], miss, miss]); // B sinks nothing of its own... 15 is B's only: own
+      expect(s.exposed).toEqual(["10", "15"]);
+      s = play(s, [[10, 1], [15, 1], miss]); // C sinks A's 6-10 and B's 6-15
+      expect(s.players[0].out).toBe(true);
+      expect(s.players[1].out).toBe(true);
+      expect(s.finished).toBe(true);
+      expect(s.winners).toEqual([2]);
+      expect(s.shotLog?.filter((e) => e.result === "sunk").map((e) => e.hits.length)).toEqual([1, 1]);
+    });
+
+    it("a dart that sinks ships of two players at once sinks both and credits the shooter with both", () => {
+      const s = applyPartyDart(createPartyGame("battleship", ["A", "B", "C"], classic, Math.random, { fleets: [[["3"]], [["3"]], [["9"]]] }), 3, 1);
+      // A shot at 3 where A's and B's ships lie: B's goes down, A's own does not count on its own but shares the field.
+      expect(s.lastEvent).toEqual({ kind: "sunk", cell: "3" });
+      expect(s.shotLog?.[0].hits).toEqual([{ seat: 0, sunk: true, length: 1 }, { seat: 1, sunk: true, length: 1 }]);
+      expect(s.stats?.[0].sunk).toBe(1);
+      expect(s.players.map((p) => p.out)).toEqual([true, true, false]);
+      expect(s.winners).toEqual([2]);
+    });
+  });
+
+  it("the shot log keeps the latest shots only, newest last", () => {
+    let s = start();
+    for (let i = 0; i < 20; i++) s = applyPartyDart(s, 0, 1);
+    expect(s.shotLog).toEqual([]);
+    const cells = allCells("numbers").filter((c) => !["20", "1", "18", "4", "13", "6", "10", "15"].includes(c));
+    for (const c of cells) s = applyPartyDart(s, Number(c), 1);
+    expect(s.shotLog?.length).toBe(cells.length);
+    expect(s.shotLog?.at(-1)?.cell).toBe(cells.at(-1));
   });
 
   it("the bull fires a salvo at random fields when switched on, never at the shooter's own", () => {

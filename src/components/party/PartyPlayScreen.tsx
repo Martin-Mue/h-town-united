@@ -174,6 +174,7 @@ const PartyPlayScreen = ({
     e.kind === "hit" ? `${cellLabel(e.cell)}: ${t("party.ev.hit")}` :
     e.kind === "sunk" ? `${cellLabel(e.cell)}: ${t("party.ev.sunk")}` :
     e.kind === "again" ? `${cellLabel(e.cell)}: ${t("party.ev.again")}` :
+    e.kind === "own" ? `${cellLabel(e.cell)}: ${t("party.ev.own")}` :
     e.kind === "salvo" ? `${t("party.ev.salvo")}: ${e.shots} / ${e.hits} / ${e.sunk}` :
     e.kind === "bust" ? t("party.ev.bust") :
     e.kind === "golf" ? t(`party.ev.golf.${e.result}`) :

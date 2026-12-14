@@ -55,6 +55,12 @@ function battleshipAim(state: PartyState, level: BotLevel, random: () => number)
     for (const neighbour of near) if (pool.includes(neighbour)) lead.push(neighbour);
   }
   const hot = pool.filter((c) => state.hotNumbers.includes(cellNumber(c)));
+  // A field where a dart found somebody's own ship (friendly fire off) is a sure hit for everybody else.
+  const exposed = (state.exposed ?? []).filter((c) => pool.includes(c));
+  if (exposed.length > 0 && random() < HUNT_CHANCE[level]) {
+    const cell = exposed[Math.floor(random() * exposed.length)];
+    return { base: cellNumber(cell), multiplier: cellMultiplier(cell) };
+  }
   const from = lead.length > 0 && random() < HUNT_CHANCE[level] ? lead : hot.length > 0 && random() < HUNT_CHANCE[level] ? hot : pool;
   const cell = from[Math.floor(random() * from.length)];
   return { base: cellNumber(cell), multiplier: cellMultiplier(cell) };

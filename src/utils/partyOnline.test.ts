@@ -12,16 +12,17 @@ const serverProbe = (fleets: string[][][]) => async (cell: string, shotsBefore: 
   const number = cellNumber(cell);
   const covering: ShotReport["covering"] = [];
   let near = false;
+  const nearSeats: number[] = [];
   fleets.forEach((fleet, seat) => {
     for (const ship of fleet) {
       if (ship.includes(cell)) {
         const sunk = ship.every((c) => shots.includes(c));
         covering.push({ seat, sunk, cells: sunk ? ship : null });
       }
-      if (ship.some((c) => cellNumber(c) === number && !shots.includes(c))) near = true;
+      if (ship.some((c) => cellNumber(c) === number && !shots.includes(c))) { near = true; if (!nearSeats.includes(seat)) nearSeats.push(seat); }
     }
   });
-  return { cell, covering, near };
+  return { cell, covering, near, nearSeats };
 };
 
 const names = ["A", "B", "C"];
@@ -84,9 +85,10 @@ describe("masking secrets", () => {
 });
 
 describe("online Battleship plays exactly like the local game", () => {
-  for (const preset of ["classic", "rings", "pro"] as const) {
-    it(`${preset}: same shots, hits, sunk ships, bonus darts and winner`, async () => {
-      const options = battleshipOptions(preset);
+  for (const [preset, friendlyFire] of [["classic", false], ["classic", true], ["rings", false], ["rings", true], ["pro", false], ["pro", true]] as const) {
+    it(`${preset}, friendly fire ${friendlyFire ? "on" : "off"}: same shots, hits, sunk ships, bonus darts, log and winner`, async () => {
+      const base = battleshipOptions(preset);
+      const options = { ...base, battleship: { ...base.battleship, friendlyFire } };
       const random = mulberry32(42);
       const fleets = names.map(() => randomFleet(options.battleship, random));
       let local: PartyState = createPartyGame("battleship", names, options, Math.random, { fleets });
@@ -112,6 +114,9 @@ describe("online Battleship plays exactly like the local game", () => {
         expect(online.finished).toBe(local.finished);
         expect(online.winners).toEqual(local.winners);
         expect(online.hotNumbers).toEqual(local.hotNumbers);
+        expect(online.shotLog).toEqual(local.shotLog);
+        expect(online.stats).toEqual(local.stats);
+        expect(online.exposed).toEqual(local.exposed);
         expect(online.lastEvent?.kind).toBe(local.lastEvent?.kind);
         expect(online.players.map((p) => p.out)).toEqual(local.players.map((p) => p.out));
       }

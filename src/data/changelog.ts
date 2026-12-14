@@ -1814,4 +1814,24 @@ export const CHANGELOG: ChangelogEntry[] = [
       tr: "Her alıştırmada artık atışları Autodarts tahtandan alabilirsin; normal antrenmanda ve düello odasında, herkes kendi cihazında. Hiçbir Autodarts oyunu başlatılmaz, yalnızca basit bir yardımcı lobi açılır.",
     },
   },
+  {
+    id: "2026-12-16-battleship-friendly-fire",
+    date: "2026-12-16",
+    title: {
+      de: "Schiffe versenken: Eigenbeschuss ist jetzt eine Regel",
+      en: "Battleship: friendly fire is now a rule",
+      fr: "Bataille navale : le tir ami est maintenant une règle",
+      pl: "Statki: ogień własny jest teraz regułą",
+      nl: "Zeeslag: eigen vuur is nu een regel",
+      tr: "Amiral Battı: dost ateşi artık bir kural",
+    },
+    description: {
+      de: "Du wählst jetzt: Eigene Schiffe sicher (ein Wurf auf ein Feld nur mit deinem Schiff passiert nichts, verrät es aber dem Tisch) oder Trifft auch mich. Liegen Schiffe verschiedener Spieler auf demselben Feld, trifft ein Dart alle. Der Bot schießt auf verratene Felder.",
+      en: "You now choose: own ships safe (a throw at a field with only your ship does nothing but gives it away to the table) or hits me too. If ships of different players share a field, one dart hits them all. The bot fires at fields that were given away.",
+      fr: "Tu choisis maintenant : navires protégés (une fléchette sur une case avec seulement ton navire ne fait rien mais le trahit à la table) ou me touche aussi. Si des navires de joueurs différents partagent une case, une fléchette les touche tous. Le bot vise les cases trahies.",
+      pl: "Teraz wybierasz: własne statki bezpieczne (rzut w pole tylko z twoim statkiem nic nie robi, ale zdradza go stołowi) albo trafia też mnie. Gdy statki różnych graczy leżą na jednym polu, jedna lotka trafia wszystkie. Bot strzela w zdradzone pola.",
+      nl: "Je kiest nu: eigen schepen veilig (een worp op een veld met alleen jouw schip doet niets maar verraadt het aan de tafel) of raakt ook mij. Liggen schepen van verschillende spelers op één veld, dan raakt één dart ze allemaal. De bot schiet op verraden velden.",
+      tr: "Artık seçiyorsun: kendi gemilerim güvende (yalnızca geminin olduğu alana atmak bir şey yapmaz ama masaya ele verir) ya da beni de vurur. Farklı oyuncuların gemileri aynı alandaysa tek ok hepsini vurur. Bot ele verilen alanlara atar.",
+    },
+  },
 ];

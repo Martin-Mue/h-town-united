@@ -59,12 +59,21 @@ export interface BattleshipOptions {
   hints: boolean;
   /** Everybody gets a random fleet, nobody has to hide one. */
   autoFleet: boolean;
+  /**
+   * Friendly fire. On: a dart hits every ship on the field, the shooter's own too. Off: a dart at a field that holds
+   * only the shooter's own ships hurts nothing and the field stays open, but the table now knows a ship of the
+   * shooter lies there. Where ships of several players lie on one field, a dart always hits all of them.
+   * Games saved before this setting existed have none and count as "on".
+   */
+  friendlyFire: boolean;
 }
+/** True when the shooter's own ships can be hit by their own darts. */
+export const friendlyFireOn = (options: BattleshipOptions): boolean => options.friendlyFire !== false;
 /** Steps from the plain game to the full one; the setup screen offers these first and the single settings behind "more". */
 export const BATTLESHIP_PRESETS: Record<"classic" | "rings" | "pro", BattleshipOptions> = {
-  classic: { grid: "numbers", fleet: "normal", extraDarts: "off", bullSalvo: false, hints: false, autoFleet: false },
-  rings: { grid: "rings", fleet: "normal", extraDarts: "hit", bullSalvo: false, hints: true, autoFleet: false },
-  pro: { grid: "rings", fleet: "large", extraDarts: "hitSunk", bullSalvo: true, hints: false, autoFleet: false },
+  classic: { grid: "numbers", fleet: "normal", extraDarts: "off", bullSalvo: false, hints: false, autoFleet: false, friendlyFire: false },
+  rings: { grid: "rings", fleet: "normal", extraDarts: "hit", bullSalvo: false, hints: true, autoFleet: false, friendlyFire: false },
+  pro: { grid: "rings", fleet: "large", extraDarts: "hitSunk", bullSalvo: true, hints: false, autoFleet: false, friendlyFire: true },
 };
 /** The ship lengths of a fleet, in fields. A ring has three times the fields of the numbers and the double and treble are hard to hit, so the rings get longer ships. */
 export function fleetLengths(options: BattleshipOptions): number[] {
@@ -168,6 +177,23 @@ export interface GolfHole {
   par: number;
 }
 
+/** One ship a shot hit: whose it is, whether it went down and, if so, its length (0 while it still floats: the table must not learn which ship it is). */
+export interface ShotHit { seat: number; sunk: boolean; length: number }
+/** One shot of Battleship, as everybody at the table (or in the room) may know it. */
+export interface ShotLogEntry {
+  /** The seat that fired. */
+  by: number;
+  cell: string;
+  result: "water" | "near" | "hit" | "sunk" | "own";
+  /** Every ship the shot hit; ships of several players can lie on one field and all of them are hit. */
+  hits: ShotHit[];
+  /** Fired by a bull salvo. */
+  salvo?: boolean;
+}
+export interface BattleStats { shots: number; hits: number; sunk: number; own: number }
+/** Shots the log keeps. */
+export const SHOT_LOG_LIMIT = 30;
+
 /** What the last dart did, for the screen to say so. */
 export type PartyEvent =
   | { kind: "miss" } // Battleship: nothing at sea there
@@ -176,6 +202,7 @@ export type PartyEvent =
   | { kind: "water"; cell: string }
   | { kind: "near"; cell: string } // Battleship, rings: no ship there, but another ring of the same number hides one
   | { kind: "again"; cell: string } // Battleship: that field was already shot at
+  | { kind: "own"; cell: string } // Battleship, friendly fire off: only a ship of the shooter lies there, nothing happens and the field stays open
   | { kind: "salvo"; shots: number; hits: number; sunk: number } // Battleship: the bull fired at random
   | { kind: "golf"; result: GolfResult; cell: string }
   | { kind: "vault"; result: VaultResult; number: number }
@@ -212,6 +239,12 @@ export interface PartyState {
   bonusDarts: number;
   /** What the last dart did (Battleship, Gotcha, Minigolf, Vault Cracker). */
   lastEvent: PartyEvent | null;
+  /** Battleship: the latest shots with who fired and what they hit (newest last, see SHOT_LOG_LIMIT). Public, also online. */
+  shotLog?: ShotLogEntry[];
+  /** Battleship: per player (seat) what they fired, for the final summary. */
+  stats?: BattleStats[];
+  /** Battleship, friendly fire off: fields where a dart found only the shooter's own ship; everybody knows a ship lies there. */
+  exposed?: string[];
   /** Minigolf: the holes of the course, the hole in play (from 0), and the scores of the hole that was just finished (until the next dart). */
   course: GolfHole[];
   hole: number;
@@ -232,6 +265,8 @@ export interface ShotReport {
   covering: { seat: number; sunk: boolean; cells: string[] | null }[];
   /** A ship still hides in another ring of the same number (only meaningful for a shot into water). */
   near: boolean;
+  /** Whose ships hide there; with friendly fire off the shooter's own do not count for the hint. Older servers send none. */
+  nearSeats?: number[];
 }
 /** Looks up the report of a shot taken after `shotsBefore` earlier shots; undefined when it is not known yet. */
 export type ShotOracle = (cell: string, shotsBefore: string[]) => ShotReport | undefined;
@@ -395,6 +430,7 @@ export function createPartyGame(mode: PartyMode, names: string[], options: Party
     course: mode === "minigolf" ? randomGolfCourse(options.minigolf, random) : [],
     hole: 0,
     lastHoleScores: null,
+    ...(mode === "battleship" ? { shotLog: [], exposed: [], stats: names.map(() => ({ shots: 0, hits: 0, sunk: 0, own: 0 })) } : {}),
     ...(setup.fogged ? { fogged: true, hitCover: {} } : {}),
   };
 }
@@ -473,7 +509,7 @@ function endTurn(state: PartyState): void {
   state.bonusDarts = 0;
 }
 
-type ShotResult = "water" | "hit" | "sunk" | "again";
+type ShotResult = "water" | "hit" | "sunk" | "again" | "own";
 
 /** The score of a hole: the strokes taken when the ball went in, one more than the stroke limit when it did not. */
 function finishHole(state: PartyState): void {
@@ -503,31 +539,64 @@ function finishHole(state: PartyState): void {
 /** Minigolf: the strokes of all holes played so far (not the hole in play). */
 export const golfTotal = (player: PartyPlayer): number => player.holeScores.reduce((sum, x) => sum + x, 0);
 
-/** Battleship: fires at one field. Every ship of anybody on it (the shooter's own too) is hit at once. */
-function fireAt(state: PartyState, cell: string, oracle?: ShotOracle, reports?: ShotReport[]): ShotResult {
-  if (state.shots.includes(cell)) return "again";
+/**
+ * Battleship: fires at one field. Every ship of anybody on it is hit at once, ships of several players that lie on
+ * the same field alike. The shooter's own ships too, unless friendly fire is off: then a field that holds nothing
+ * but the shooter's own ships is "own" (nothing happens, the field stays open and is marked as exposed).
+ */
+function fireAt(state: PartyState, cell: string, oracle?: ShotOracle, reports?: ShotReport[]): { result: ShotResult; hits: ShotHit[] } {
+  if (state.shots.includes(cell)) return { result: "again", hits: [] };
   const shotsBefore = state.shots;
-  state.shots = [...state.shots, cell];
+  const shotsAfter = [...shotsBefore, cell];
+  const shooter = state.current;
+  // Every ship lying on the field: whose it is and whether this shot sinks it. Sunk ships tell their length, floating ones do not.
+  let hits: ShotHit[];
+  let report: ShotReport | undefined;
   if (state.fogged) {
     // The fleets are secret: what the shot hit comes from the server's report.
-    const report = oracle?.(cell, shotsBefore);
+    report = oracle?.(cell, shotsBefore);
     if (!report) throw new NeedShotReport(cell, shotsBefore);
     reports?.push(report);
-    if (report.covering.length === 0) return "water";
-    state.hitCover = { ...state.hitCover, [cell]: report.covering.length };
+    hits = report.covering.map((c) => ({ seat: c.seat, sunk: c.sunk, length: c.sunk && c.cells ? c.cells.length : 0 }));
+  } else {
+    hits = state.players.flatMap((p, seat) => p.ships
+      .filter((ship) => ship.includes(cell))
+      .map((ship) => { const sunk = isShipSunk(ship, shotsAfter); return { seat, sunk, length: sunk ? ship.length : 0 }; }));
+  }
+  // Friendly fire off: a field with nothing but the shooter's own ships is not a shot at all. It stays open, nothing is hurt.
+  if (!friendlyFireOn(state.options.battleship) && hits.length > 0 && hits.every((h) => h.seat === shooter)) {
+    state.exposed = state.exposed?.includes(cell) ? state.exposed : [...(state.exposed ?? []), cell];
+    return { result: "own", hits };
+  }
+  state.shots = shotsAfter;
+  if (report && hits.length > 0) {
+    state.hitCover = { ...state.hitCover, [cell]: hits.length };
     // The players are this call's own copies (see applyPartyDart), so they can be changed in place.
     state.players.forEach((p, seat) => {
-      for (const { cells } of report.covering.filter((c) => c.sunk && c.cells && c.seat === seat)) {
+      for (const { cells } of report!.covering.filter((c) => c.sunk && c.cells && c.seat === seat)) {
         if (!cells || p.ships.some((s) => s.length === cells.length && s.every((c) => cells.includes(c)))) continue;
         const at = p.ships.findIndex((s) => isHiddenShip(s) && s.length === cells.length);
         if (at >= 0) p.ships = p.ships.map((s, k) => (k === at ? cells : s));
       }
     });
-    return report.covering.some((c) => c.sunk) ? "sunk" : "hit";
   }
-  const covering = state.players.flatMap((p) => p.ships.filter((ship) => ship.includes(cell)));
-  if (covering.length === 0) return "water";
-  return covering.some((ship) => isShipSunk(ship, state.shots)) ? "sunk" : "hit";
+  return { result: hits.length === 0 ? "water" : hits.some((h) => h.sunk) ? "sunk" : "hit", hits };
+}
+
+/** Adds one shot to the public log and to the shooter's statistics. */
+function logShot(state: PartyState, entry: ShotLogEntry): void {
+  state.shotLog = [...(state.shotLog ?? []), entry].slice(-SHOT_LOG_LIMIT);
+  const stats = (state.stats ?? state.players.map(() => ({ shots: 0, hits: 0, sunk: 0, own: 0 }))).map((s) => ({ ...s }));
+  const mine = stats[entry.by];
+  if (mine) {
+    if (entry.result === "own") mine.own += 1;
+    else {
+      mine.shots += 1;
+      if (entry.result === "hit" || entry.result === "sunk") mine.hits += 1;
+      mine.sunk += entry.hits.filter((h) => h.sunk && h.seat !== entry.by).length;
+    }
+  }
+  state.stats = stats;
 }
 
 /** Battleship: one dart of the player at the board. */
@@ -543,10 +612,13 @@ function shootAt(state: PartyState, dart: PartyDart, random: () => number, oracl
     const open = allCells(grid).filter((c) => !state.shots.includes(c) && !mine.has(c));
     let hits = 0, sunk = 0, fired = 0;
     for (let k = 0; k < (dart.multiplier === 2 ? 3 : 1) && open.length > 0; k++) {
-      const result = fireAt(state, open.splice(Math.floor(random() * open.length), 1)[0], oracle, reports);
+      const field = open.splice(Math.floor(random() * open.length), 1)[0];
+      const { result, hits: covered } = fireAt(state, field, oracle, reports);
+      if (result === "own") { logShot(state, { by: state.current, cell: field, result, hits: covered, salvo: true }); continue; }
       fired++;
       if (result === "hit") hits++;
       if (result === "sunk") { hits++; sunk++; }
+      logShot(state, { by: state.current, cell: field, result: result === "again" ? "water" : result, hits: covered, salvo: true });
     }
     state.lastEvent = { kind: "salvo", shots: fired, hits, sunk };
   } else if (dart.number < 1 || dart.number > 20) {
@@ -554,13 +626,21 @@ function shootAt(state: PartyState, dart: PartyDart, random: () => number, oracl
     return;
   } else {
     const cell = cellIdFor(grid, dart.number, dart.multiplier);
-    const result = fireAt(state, cell, oracle, reports);
+    const { result, hits: covered } = fireAt(state, cell, oracle, reports);
     if (result === "again") { state.lastEvent = { kind: "again", cell }; return; }
+    if (result === "own") {
+      state.lastEvent = { kind: "own", cell };
+      logShot(state, { by: state.current, cell, result, hits: covered });
+      return;
+    }
+    // With friendly fire off the shooter's own ships do not make a number "hot" for the shooter.
+    const hideOwn = !friendlyFireOn(state.options.battleship);
     const near = result === "water" && hints && grid === "rings" && (state.fogged
-      ? !!reports[0]?.near
-      : state.players.some((p) => p.ships.some((ship) => ship.some((c) => cellNumber(c) === dart.number && !state.shots.includes(c)))));
+      ? (reports[0]?.nearSeats ? reports[0].nearSeats.some((seat) => !hideOwn || seat !== state.current) : !!reports[0]?.near)
+      : state.players.some((p, seat) => (!hideOwn || seat !== state.current) && p.ships.some((ship) => ship.some((c) => cellNumber(c) === dart.number && !state.shots.includes(c)))));
     if (near && !state.hotNumbers.includes(dart.number)) state.hotNumbers = [...state.hotNumbers, dart.number];
     state.lastEvent = { kind: near ? "near" : result, cell };
+    logShot(state, { by: state.current, cell, result: near ? "near" : result, hits: covered });
     if (extraDarts !== "off" && (result === "hit" || result === "sunk")) {
       const won = result === "sunk" && extraDarts === "hitSunk" ? 2 : 1;
       state.bonusDarts = Math.min(MAX_EXTRA_DARTS, state.bonusDarts + won);

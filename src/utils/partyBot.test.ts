@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { applyPartyDart, createPartyGame, BATTLESHIP_PRESETS, DEFAULT_PARTY_OPTIONS, PARTY_MODES, type PartyState } from "./partyGames";
+import { applyPartyDart, createPartyGame, passPartyTurn, BATTLESHIP_PRESETS, DEFAULT_PARTY_OPTIONS, PARTY_MODES, type PartyState } from "./partyGames";
 import { partyBotAim, throwPartyBotDart } from "./partyBot";
 import { BOT_LEVEL_RANGES } from "./botPlayer";
 
@@ -41,6 +41,19 @@ describe("party bots", () => {
     state = applyPartyDart(state, 0, 1);
     // 13 and 10 sit next to the hit 6 on the board
     for (let i = 0; i < 40; i++) expect([13, 10]).toContain(partyBotAim(state, "legendary").base);
+  });
+
+  it("a battleship bot shoots a field where another player's dart found their own ship (friendly fire off)", () => {
+    const fleets = [[["20"]], [["6", "10"]], [["15"]]];
+    let state = createPartyGame("battleship", ["Bot", "B", "C"], DEFAULT_PARTY_OPTIONS, Math.random, { fleets, botLevels: ["legendary", undefined, undefined] });
+    state = passPartyTurn(state);
+    state = applyPartyDart(state, 10, 1); // B shoots own 10: exposed
+    expect(state.exposed).toEqual(["10"]);
+    state = applyPartyDart(state, 0, 1);
+    state = applyPartyDart(state, 0, 1);
+    state = passPartyTurn(state); // C passes, back to the bot
+    expect(state.current).toBe(0);
+    for (let i = 0; i < 20; i++) expect(partyBotAim(state, "legendary").base).toBe(10);
   });
 
   it("a ring-grid battleship bot aims at the ring it fires at and follows a hit across the rings", () => {
