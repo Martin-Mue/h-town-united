@@ -1674,4 +1674,24 @@ export const CHANGELOG: ChangelogEntry[] = [
       tr: "Tüm sayıları ve anonsları artık tarayıcının sunduğu yerde (Microsoft Edge) Konrad sesi okuyor. Almanca anons metinleri daha doğal ve samimi. Ayarlarda Konrad'ın cihazında olup olmadığını görürsün.",
     },
   },
+  {
+    id: "2026-12-16-online-party-games",
+    date: "2026-12-16",
+    title: {
+      de: "Party-Spiele online",
+      en: "Party games online",
+      fr: "Jeux de soirée en ligne",
+      pl: "Gry imprezowe online",
+      nl: "Partyspellen online",
+      tr: "Parti oyunları çevrimiçi",
+    },
+    description: {
+      de: "Alle Party-Spiele laufen jetzt auch online: Raum eröffnen, Mitglieder einladen, jeder spielt von seinem Gerät. Jeder wählt für sich Tippen, Kamera oder Autodarts. Flotten im Schiffe-Versenken und Codes im Tresor bleiben geheim, bis das Spiel vorbei ist.",
+      en: "All party games now work online too: open a room, invite members, everybody plays from their own device. Everyone picks keypad, camera or Autodarts for themselves. Fleets in Battleship and codes in Vault Cracker stay secret until the game is over.",
+      fr: "Tous les jeux de soirée marchent maintenant aussi en ligne : ouvre une salle, invite des membres, chacun joue depuis son appareil. Chacun choisit pour soi clavier, caméra ou Autodarts. Les flottes de la bataille navale et les codes du coffre restent secrets jusqu’à la fin.",
+      pl: "Wszystkie gry imprezowe działają teraz także online: otwórz pokój, zaproś członków, każdy gra na własnym urządzeniu. Każdy wybiera dla siebie przyciski, kamerę lub Autodarts. Floty w statkach i kody w sejfie pozostają tajne do końca gry.",
+      nl: "Alle partyspellen werken nu ook online: open een kamer, nodig leden uit, iedereen speelt vanaf het eigen apparaat. Iedereen kiest voor zichzelf toetsen, camera of Autodarts. Vloten bij Zeeslag en codes bij de kluis blijven geheim tot het spel voorbij is.",
+      tr: "Tüm parti oyunları artık çevrimiçi de oynanıyor: oda aç, üyeleri davet et, herkes kendi cihazından oynar. Herkes kendisi için tuşlar, kamera veya Autodarts seçer. Amiral Battı’daki filolar ve kasadaki kodlar oyun bitene kadar gizli kalır.",
+    },
+  },
 ];

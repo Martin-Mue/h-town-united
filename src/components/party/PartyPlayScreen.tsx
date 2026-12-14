@@ -1,0 +1,310 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Bot, ChevronDown, Eye, EyeOff, Heart, Lock, LockOpen, Skull, Trophy, Undo2, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import DartScoreInput from "@/components/game/DartScoreInput";
+import BattleshipRing, { BattleshipLegend, type RingEffect, type RingTone } from "@/components/party/BattleshipRing";
+import FleetStatus from "@/components/party/FleetStatus";
+import ShotBanner from "@/components/party/ShotBanner";
+import GolfHoleView from "@/components/party/GolfHoleView";
+import VaultView from "@/components/party/VaultView";
+import { useLanguage } from "@/contexts/LanguageContext";
+import { useScreenWakeLock } from "@/hooks/useScreenWakeLock";
+import { playShipHitSound, playShipSplashSound, playShipSunkSound } from "@/utils/sounds";
+import {
+  allCells, cellLabel, currentPartyTarget, golfTotal, isHiddenShip, isShipSunk, seaCell, totalRounds, turnLimit,
+  CLOCK_TARGETS, DARTS_PER_TURN, RING_LAYERS,
+  type PartyDart, type PartyEvent, type PartyMode, type PartyPlayer, type PartyState,
+} from "@/utils/partyGames";
+
+const dartLabel = (dart: PartyDart, missLabel: string): string =>
+  dart.number === 0 ? missLabel : dart.number === 25 ? (dart.multiplier === 2 ? "Bull" : "25") : `${dart.multiplier === 3 ? "T" : dart.multiplier === 2 ? "D" : ""}${dart.number}`;
+
+/** One player's line on the play screen: name, and what counts in this game (points, progress or lives). */
+const PlayerRow = ({ player, mode, active, won, labels, gotchaTarget }: {
+  player: PartyPlayer; mode: PartyMode; active: boolean; won: boolean; labels: { killer: string; out: string; holeStrokes: string }; gotchaTarget: number;
+}) => (
+  <li className={`flex items-center gap-3 rounded-xl border px-3 py-2 ${
+    won ? "border-accent bg-accent/15" : active ? "border-primary bg-primary/10" : "border-border bg-card"
+  } ${player.out ? "opacity-50" : ""}`}>
+    <div className="min-w-0 flex-1">
+      <p className="flex items-center gap-1.5 truncate text-[15px] font-semibold">
+        {player.botLevel && <Bot className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
+        <span className="truncate">{player.name}</span>
+      </p>
+      {mode === "killer" && (
+        <p className="text-xs text-muted-foreground">
+          <span className="font-display text-sm font-bold tabular-nums text-foreground">{player.number}</span>
+          {player.out ? ` · ${labels.out}` : player.isKiller ? ` · ${labels.killer}` : ""}
+        </p>
+      )}
+    </div>
+    {mode === "minigolf" ? (
+      <span className="shrink-0 text-right font-display text-2xl font-bold tabular-nums">
+        {golfTotal(player) + player.strokes}
+        <span className="block text-xs font-normal text-muted-foreground">{labels.holeStrokes} {player.strokes}</span>
+      </span>
+    ) : mode === "vault" ? (
+      <div className="flex shrink-0 items-center gap-1" aria-label={`${player.unlocked}/${player.code.length}`}>
+        {player.code.map((_, i) => i < player.unlocked
+          ? <LockOpen key={i} className="h-4 w-4 text-accent" aria-hidden="true" />
+          : <Lock key={i} className="h-4 w-4 text-muted-foreground" aria-hidden="true" />)}
+      </div>
+    ) : mode === "gotcha" ? (
+      <span className="shrink-0 font-display text-2xl font-bold tabular-nums">{player.score}<span className="text-sm text-muted-foreground">/{gotchaTarget}</span></span>
+    ) : mode === "killer" ? (
+      <div className="flex shrink-0 items-center gap-1" aria-label={`${player.lives}`}>
+        {player.isKiller && !player.out && <Skull className="mr-1 h-4 w-4 text-destructive" aria-hidden="true" />}
+        {Array.from({ length: player.lives }, (_, i) => <Heart key={i} className="h-4 w-4 fill-destructive text-destructive" aria-hidden="true" />)}
+      </div>
+    ) : mode === "clock" ? (
+      <span className="shrink-0 font-display text-xl font-bold tabular-nums">{player.progress}<span className="text-sm text-muted-foreground">/{CLOCK_TARGETS.length}</span></span>
+    ) : (
+      <span className="shrink-0 font-display text-2xl font-bold tabular-nums">{player.score}</span>
+    )}
+  </li>
+);
+
+interface PartyPlayScreenProps {
+  /** What to show. Online: the shared state with this device's own secrets put back in. */
+  game: PartyState;
+  /**
+   * Online: the seat of this device. Its own fleet is what "show my fleet" shows (at any time, not only on its turn),
+   * and a turn that belongs to somebody else locks the keypad. Without it (hot seat) the player in turn is meant.
+   */
+  ownSeat?: number;
+  /** Locks the keypad and the next-player button (not this device's turn, a request is on its way, ...). */
+  locked?: boolean;
+  onDart: (value: number, multiplier: number) => void;
+  onPass: () => void;
+  /** Without it there is no undo button (online games cannot take darts back). */
+  onUndo?: () => void;
+  undoDisabled?: boolean;
+  onQuit: () => void;
+  /** Asked before leaving while the game still runs; defaults to the hot-seat quit question. */
+  quitConfirmText?: string;
+  /** Buttons under the final result. */
+  finishedActions: ReactNode;
+  /** Shown in the header, left of the undo button (the online room puts the input switch here). */
+  headerExtra?: ReactNode;
+  /** A line above the game (online: whose turn it is, connection). */
+  banner?: ReactNode;
+  /** Camera or Autodarts card, shown above the keypad. */
+  inputArea?: ReactNode;
+  padOpen: boolean;
+  onPadOpenChange: (open: boolean) => void;
+}
+
+/**
+ * The play screen of every party game: whose turn, what to aim at, the sea / hole / vault, the score lines and the
+ * keypad. It only shows the state it is given; the local page and the online room feed it differently.
+ */
+const PartyPlayScreen = ({
+  game, ownSeat, locked = false, onDart, onPass, onUndo, undoDisabled, onQuit, quitConfirmText, finishedActions, headerExtra, banner, inputArea, padOpen, onPadOpenChange,
+}: PartyPlayScreenProps) => {
+  const { t } = useLanguage();
+  const [peek, setPeek] = useState(false);
+  useScreenWakeLock(!game.finished);
+
+  // Battleship: a sound for every shot that was fired (the same switch as in the other games).
+  const shotsFired = useRef(game.shots.length);
+  useEffect(() => {
+    const fired = game.shots.length;
+    if (game.mode === "battleship" && fired > shotsFired.current && window.localStorage.getItem("dart-sound-enabled") !== "false") {
+      const e = game.lastEvent;
+      if (e?.kind === "sunk") playShipSunkSound();
+      else if (e?.kind === "hit" || (e?.kind === "salvo" && e.hits > 0)) playShipHitSound();
+      else playShipSplashSound();
+    }
+    shotsFired.current = fired;
+  }, [game]);
+
+  // At the hot-seat table the own fleet is only shown on request and hides again when the turn passes on.
+  const turnKey = `${game.current}-${game.round}`;
+  useEffect(() => { if (ownSeat === undefined) setPeek(false); }, [turnKey, ownSeat]);
+
+  const player = game.players[game.current];
+  const peekSeat = ownSeat ?? game.current;
+  const peekPlayer = game.players[peekSeat];
+  const target = currentPartyTarget(game);
+  const rounds = totalRounds(game.mode, game.options);
+  const targetText =
+    target.kind === "number" ? `${t("party.target")} ${target.value}` :
+    target.kind === "bull" ? `${t("party.target")} Bull` :
+    target.kind === "outerBull" ? t("party.targetOuterBull") :
+    target.kind === "innerBull" ? t("party.targetInnerBull") :
+    target.kind === "ships" ? t("party.targetShips") :
+    target.kind === "field" ? `${t(target.cup ? "party.targetCup" : "party.targetField")} ${cellLabel(target.cell)}` :
+    target.kind === "lock" ? `${t("party.targetLock")} ${target.index}/${target.of}` :
+    target.kind === "left" ? `${t("party.targetLeft")} ${target.value}` :
+    target.kind === "double" ? t("party.targetDouble") :
+    target.kind === "triple" ? t("party.targetTriple") :
+    target.kind === "ownNumber" ? `${t(game.options.killerZone === "double" ? "party.targetOwnDouble" : "party.targetOwnNumber")} ${target.value}` :
+    t("party.targetOthers");
+  const turnDarts = game.dartsThisTurn > 0 ? player.turnDarts : [];
+  const rowLabels = { killer: t("party.killerBadge"), out: t("party.out"), holeStrokes: t("party.golf.strokes") };
+  const eventText = (e: PartyEvent): string =>
+    e.kind === "miss" ? t("party.ev.miss") :
+    e.kind === "water" ? `${cellLabel(e.cell)}: ${t("party.ev.water")}` :
+    e.kind === "near" ? `${cellLabel(e.cell)}: ${t("party.ev.near")}` :
+    e.kind === "hit" ? `${cellLabel(e.cell)}: ${t("party.ev.hit")}` :
+    e.kind === "sunk" ? `${cellLabel(e.cell)}: ${t("party.ev.sunk")}` :
+    e.kind === "again" ? `${cellLabel(e.cell)}: ${t("party.ev.again")}` :
+    e.kind === "salvo" ? `${t("party.ev.salvo")}: ${e.shots} / ${e.hits} / ${e.sunk}` :
+    e.kind === "bust" ? t("party.ev.bust") :
+    e.kind === "golf" ? t(`party.ev.golf.${e.result}`) :
+    e.kind === "vault" ? (e.result === "none" ? t("party.ev.vault.none") : `${e.number > 0 && e.number <= 20 ? e.number + ": " : ""}${t(`party.ev.vault.${e.result}`)}`) :
+    `${t("party.ev.gotcha")} ${e.names.join(", ")}`;
+  const botTurn = !!player.botLevel && !game.finished;
+  const padLocked = botTurn || locked;
+  const seaLayers = game.options.battleship.grid === "rings" ? RING_LAYERS : [""];
+  /** What the last dart did to the sea, for the fields to flare up. */
+  const effect: RingEffect | null = (() => {
+    const e = game.lastEvent;
+    if (game.mode !== "battleship" || !e) return null;
+    const id = `${game.shots.length}-${game.dartsThisTurn}-${game.current}-${game.round}`;
+    if (e.kind === "salvo") return e.shots > 0 ? { cells: game.shots.slice(-e.shots), kind: e.hits > 0 ? "hit" : "water", id } : null;
+    if (e.kind === "sunk") return { cells: game.players.flatMap((p) => p.ships).filter((ship) => ship.includes(e.cell) && isShipSunk(ship, game.shots)).flat(), kind: "sunk", id };
+    if (e.kind === "hit" || e.kind === "water" || e.kind === "near") return { cells: [e.cell], kind: e.kind, id };
+    return null;
+  })();
+  /** The own fleet can be shown when its places are known on this device (they never are for the fleets of others). */
+  const ownFleetKnown = peekPlayer.ships.length > 0 && !peekPlayer.ships.some(isHiddenShip);
+  const canPeek = !game.finished && ownFleetKnown && (ownSeat !== undefined || !botTurn);
+  const toneOf = (field: string): RingTone => {
+    const cell = seaCell(game, field);
+    const mine = peek && canPeek && peekPlayer.ships.some((ship) => ship.includes(field));
+    if (mine) return cell === "water" ? "mine" : "mineHit";
+    return cell;
+  };
+
+  return (
+    <div className="fixed inset-0 z-[60] flex select-none flex-col overflow-hidden bg-background" style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)", WebkitTouchCallout: "none" }}>
+      <header className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2">
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-display text-lg font-bold leading-tight">{t(`party.mode.${game.mode}`)}</p>
+          {game.mode === "minigolf" && !game.finished && (
+            <p className="text-xs text-muted-foreground">{t("party.golf.hole")} {game.hole + 1}/{game.course.length} · {t("party.golf.par")} {game.course[game.hole].par}</p>
+          )}
+          {rounds !== null && !game.finished && (
+            <p className="text-xs text-muted-foreground">{t("party.round")} {game.round + 1}/{rounds}</p>
+          )}
+        </div>
+        {headerExtra}
+        {onUndo && (
+          <Button variant="outline" size="icon" className="h-11 w-11 shrink-0" disabled={undoDisabled} onClick={onUndo} aria-label={t("game.undo")} title={t("game.undo")}>
+            <Undo2 className="h-5 w-5" />
+          </Button>
+        )}
+        <Button variant="outline" size="icon" className="h-11 w-11 shrink-0" onClick={() => { if (game.finished || window.confirm(quitConfirmText ?? t("party.quitConfirm"))) onQuit(); }} aria-label={t("party.quit")} title={t("party.quit")}>
+          <X className="h-5 w-5" />
+        </Button>
+      </header>
+
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 py-3">
+        <div className="mx-auto max-w-xl space-y-3">
+          {banner}
+          {game.finished ? (
+            <section className="rounded-2xl border border-border bg-card p-5 text-center">
+              <span aria-hidden="true" className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-accent/15 text-accent">
+                <Trophy className="h-8 w-8" />
+              </span>
+              <h2 className="break-words font-display text-[28px] font-bold leading-tight">{game.winners.map((i) => game.players[i].name).join(" & ")}</h2>
+              <p className="mt-1 text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">
+                {game.winners.length > 1 ? t("party.draw") : game.wonByShanghai ? t("party.shanghaiWin") : t("game.wins")}
+              </p>
+            </section>
+          ) : (
+            <section className="rounded-2xl border border-primary/40 bg-primary/10 px-4 py-3" aria-live="polite">
+              <p className="truncate text-xs font-semibold uppercase tracking-[0.12em] text-primary">{player.name}</p>
+              <p className="font-display text-2xl font-bold leading-tight">{targetText}</p>
+              <div className="mt-2 flex items-center gap-2">
+                {Array.from({ length: turnLimit(game) }, (_, i) => (
+                  <span key={i} className={`flex h-9 min-w-[3.25rem] items-center justify-center rounded-lg border px-2 font-display text-base font-bold tabular-nums ${
+                    turnDarts[i] ? "border-border bg-card text-foreground" : i >= DARTS_PER_TURN ? "border-dashed border-accent text-accent" : "border-dashed border-border text-muted-foreground"
+                  }`}>
+                    {turnDarts[i] ? dartLabel(turnDarts[i], t("game.miss")) : "–"}
+                  </span>
+                ))}
+                {game.lastTurnHalved && game.dartsThisTurn === 0 && <span className="ml-auto text-sm font-semibold text-destructive">{t("party.halved")}</span>}
+              </div>
+            </section>
+          )}
+
+          {game.lastEvent && (game.mode === "battleship" ? (
+            <ShotBanner event={game.lastEvent} text={eventText(game.lastEvent)} effectId={`${game.shots.length}-${game.dartsThisTurn}-${game.current}-${game.lastEvent.kind}`} />
+          ) : (
+            <p className="rounded-xl border border-border bg-card px-3 py-2 text-center text-sm font-semibold" aria-live="polite">{eventText(game.lastEvent)}</p>
+          ))}
+
+          {game.mode === "battleship" && (
+            <section className="space-y-2 rounded-2xl border border-border bg-card p-3">
+              <div key={effect?.id ?? "calm"} className={effect && (effect.kind === "hit" || effect.kind === "sunk") ? "motion-safe:animate-ship-shake" : ""}>
+                <BattleshipRing layers={seaLayers} toneOf={toneOf} effect={effect} hotNumbers={game.hotNumbers} maxWidthClass={seaLayers.length > 1 ? "max-w-[300px]" : "max-w-[250px]"}>
+                  <span className="font-display text-2xl font-bold tabular-nums">{game.shots.length}<span className="text-sm text-muted-foreground">/{allCells(game.options.battleship.grid).length}</span></span>
+                  <span className="text-xs text-muted-foreground">{t("party.ship.shotsFired")}</span>
+                </BattleshipRing>
+              </div>
+              <BattleshipLegend label={t} showMine={peek && canPeek} mineLabel={t("party.ship.legend.mine")} />
+              {canPeek && (
+                <Button variant="outline" className="h-11 w-full gap-2 rounded-xl" onClick={() => setPeek((v) => !v)}>
+                  {peek ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />} {t(peek ? "party.ship.hideFleet" : "party.ship.showFleet")}
+                </Button>
+              )}
+            </section>
+          )}
+
+          {game.mode === "minigolf" && !game.finished && (
+            <GolfHoleView
+              hole={game.course[game.hole]}
+              ballAt={player.ballAt}
+              strokes={player.strokes}
+              maxStrokes={game.options.minigolf.maxStrokes}
+              labels={{ tee: t("party.golf.tee"), cup: t("party.golf.cup"), strokes: t("party.golf.strokes") }}
+              lastCell={game.lastEvent?.kind === "golf" ? game.lastEvent.cell : ""}
+            />
+          )}
+          {game.mode === "minigolf" && game.lastHoleScores && !game.finished && (
+            <p className="rounded-xl border border-accent/40 bg-accent/10 px-3 py-2 text-center text-sm font-semibold" aria-live="polite">
+              {t("party.golf.holeDone")}: {game.players.map((p, i) => `${p.name} ${game.lastHoleScores![i]}`).join(" · ")}
+            </p>
+          )}
+          {game.mode === "vault" && !game.finished && (
+            <VaultView
+              lockCount={player.code.length}
+              unlocked={player.unlocked}
+              lo={player.lo}
+              hi={player.hi}
+              labels={{ lock: t("party.vault.lock"), between: t("party.vault.between") }}
+            />
+          )}
+
+          <ul className="space-y-1.5">
+            {game.players.map((p, i) => game.mode === "battleship" ? (
+              <FleetStatus key={i} player={p} shots={game.shots} active={!game.finished && i === game.current} won={game.finished && game.winners.includes(i)} reveal={game.finished || (peek && i === peekSeat)} />
+            ) : (
+              <PlayerRow key={i} player={p} mode={game.mode} active={!game.finished && i === game.current} won={game.finished && game.winners.includes(i)} labels={rowLabels} gotchaTarget={game.options.gotchaTarget} />
+            ))}
+          </ul>
+
+          {game.finished && finishedActions}
+        </div>
+      </div>
+
+      {!game.finished && (
+        <div className="shrink-0 border-t border-border px-3 pb-2 pt-2">
+          <div className="mx-auto max-w-xl space-y-2">
+            <button type="button" aria-expanded={padOpen} onClick={() => onPadOpenChange(!padOpen)} className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg text-xs font-medium text-muted-foreground hover:bg-muted">
+              <ChevronDown className={`h-4 w-4 transition-transform ${padOpen ? "" : "rotate-180"}`} aria-hidden="true" />
+              {t(padOpen ? "party.padHide" : "party.padShow")}
+            </button>
+            {inputArea}
+            {padOpen && <DartScoreInput isDisabled={padLocked} onThrow={onDart} dartsThisRound={game.dartsThisTurn} />}
+            <Button variant="outline" className="h-11 w-full rounded-xl" disabled={padLocked} onClick={onPass}>{t("game.nextPlayer")}</Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default PartyPlayScreen;

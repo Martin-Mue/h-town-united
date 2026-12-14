@@ -1,6 +1,6 @@
 import { Bot, Ship, Trophy } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { cellLabel, isShipSunk, shipsAfloat, type PartyPlayer } from "@/utils/partyGames";
+import { cellLabel, isHiddenShip, isShipSunk, shipsAfloat, type PartyPlayer } from "@/utils/partyGames";
 
 interface FleetStatusProps {
   player: PartyPlayer;
@@ -15,9 +15,11 @@ interface FleetStatusProps {
  * One player's fleet: every ship by its type (patrol boat to carrier), grey while it floats and red and struck
  * through once it is sunk. Everybody sees which types are still afloat, the places stay hidden until revealed.
  */
-const FleetStatus = ({ player, shots, active, won, reveal }: FleetStatusProps) => {
+const FleetStatus = ({ player, shots, active, won, reveal: revealRequested }: FleetStatusProps) => {
   const { t } = useLanguage();
   const ships = [...player.ships].sort((a, b) => b.length - a.length);
+  // Online, a fleet is only a row of placeholders on this device until it is sunk or the game is over.
+  const reveal = revealRequested && !ships.some(isHiddenShip);
   const afloat = shipsAfloat(player, shots);
   return (
     <li className={`space-y-2 rounded-xl border px-3 py-2.5 ${won ? "border-accent bg-accent/15" : active ? "border-primary bg-primary/10" : "border-border bg-card"} ${player.out ? "opacity-60" : ""}`}>

@@ -25,9 +25,9 @@ const LAYER_KEY: Record<RingLayer, string> = { S: "party.ship.layerS", D: "party
  * see the ships: tap a number to put the next ship there, tap a placed ship to take it back. On the rings grid the
  * ring and the direction (along the ring, or across the rings of one number) are chosen first.
  */
-const BattleshipPlacement = ({ playerName, options, onDone }: { playerName: string; options: BattleshipOptions; onDone: (fleet: string[][]) => void }) => {
+const BattleshipPlacement = ({ playerName, options, onDone, ownDevice = false }: { playerName: string; options: BattleshipOptions; onDone: (fleet: string[][]) => void; /** Online: the player sits at their own device, no hand-over screen. */ ownDevice?: boolean }) => {
   const { t } = useLanguage();
-  const [covered, setCovered] = useState(true);
+  const [covered, setCovered] = useState(!ownDevice);
   const [placed, setPlaced] = useState<string[][]>([]);
   const [layer, setLayer] = useState<RingLayer>("S");
   const [direction, setDirection] = useState<ShipDirection>("along");

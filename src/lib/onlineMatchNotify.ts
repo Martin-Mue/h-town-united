@@ -6,8 +6,8 @@ import { supabase } from "@/integrations/supabase/client";
  *  independent places (OnlineChallengeSetup.tsx, League.tsx, Tournament.tsx) that would otherwise
  *  each reimplement the same title/body/url shape — exactly the kind of copy that's drifted
  *  elsewhere in this codebase once one call site's needs changed and the others didn't. */
-function sendPush(userId: string, title: string, body: string): void {
-  supabase.functions.invoke("send-push", { body: { userIds: [userId], title, body, url: "/" } })
+function sendPush(userId: string, title: string, body: string, url = "/"): void {
+  supabase.functions.invoke("send-push", { body: { userIds: [userId], title, body, url } })
     .catch((err) => console.error("online-match push failed", err));
 }
 
@@ -54,4 +54,9 @@ export function notifyDuelPlayed(otherUserId: string, playerName: string, finish
     finished ? "Fernduell entschieden" : "Fernduell: du bist dran",
     finished ? `${playerName} und du habt gespielt – das Ergebnis steht in der App.` : `${playerName} hat das Fernduell gespielt. Jetzt bist du dran!`,
   );
+}
+
+/** An online party room is open: one push to every invited member, tapping it opens the room. */
+export function notifyPartyRoomInvited(userIds: string[], hostName: string, gameLabel: string, roomId: string): void {
+  userIds.forEach((id) => sendPush(id, "Party-Spiel online", `${hostName} lädt dich zu ${gameLabel} ein – spiel von zu Hause mit.`, `/party?room=${roomId}`));
 }
