@@ -24,10 +24,11 @@ import { createPartyGame, passPartyTurn, turnLimit, DEFAULT_PARTY_OPTIONS, type 
 import { BOT_NAME_KEYS } from "@/utils/botLevelNames";
 import { throwPartyBotDart } from "@/utils/partyBot";
 import { partySoundsEnabled, playTurnSwitchSound } from "@/utils/sounds";
-import { applyPartyDartOnline, createPartySecret, maskPartyState, partyNeedsSecrets, revealAllSeats, unmaskSeat, type PartySecret } from "@/utils/partyOnline";
+import { applyPartyDartOnline, createPartySecret, onlineUndoTarget, undoStackAfterUndo, type OnlineUndoEntry, maskPartyState, partyNeedsSecrets, revealAllSeats, unmaskSeat, type PartySecret } from "@/utils/partyOnline";
 
 /** Pause before a bot throws, so the table can follow what it does. */
 const BOT_DART_DELAY_MS = 1100;
+const UNDO_STEPS_KEPT = 12;
 
 interface Dart { baseValue: number; multiplier: number }
 
@@ -45,6 +46,8 @@ const PartyOnlineRoom = ({ roomId }: { roomId: string }) => {
   /** Bumped after a failed bot dart so the host tries again. */
   const [botRetry, setBotRetry] = useState(0);
   const busyRef = useRef(false);
+  /** What this device sent in its running turn, so it can take its own darts back (see onlineUndoTarget). */
+  const undoStack = useRef<OnlineUndoEntry[]>([]);
 
   const mode = (room?.game ?? "clock") as PartyMode;
   const options = ((room?.config as { options?: PartyOptions } | undefined)?.options ?? DEFAULT_PARTY_OPTIONS) as PartyOptions;
@@ -120,7 +123,8 @@ const PartyOnlineRoom = ({ roomId }: { roomId: string }) => {
         }
       }
       if (next === state) return;
-      await submitState(room.version, next, next.current, next.finished);
+      const newVersion = await submitState(room.version, next, next.current, next.finished);
+      undoStack.current = [...undoStack.current.slice(-UNDO_STEPS_KEPT), { version: newVersion, before: state }];
     } catch (e) {
       if (e instanceof StaleRoomError) { toast({ title: t("party.online.stale") }); await refresh(); }
       else fail(e);
@@ -134,6 +138,24 @@ const PartyOnlineRoom = ({ roomId }: { roomId: string }) => {
   playDartsRef.current = playDarts;
 
   const passTurn = () => { void playDarts([], true); };
+
+  const undoTarget = room && state && !busy ? onlineUndoTarget(undoStack.current, room.version, state, mySeats) : null;
+  /** Takes the own last dart(s) back: a new version that carries the earlier state. */
+  const undoLastDart = async () => {
+    if (!room || !undoTarget || busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      const newVersion = await submitState(room.version, undoTarget, undoTarget.current, false);
+      undoStack.current = undoStackAfterUndo(undoStack.current, newVersion);
+    } catch (e) {
+      if (e instanceof StaleRoomError) { toast({ title: t("party.online.stale") }); await refresh(); }
+      else fail(e);
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  };
 
   // The host's device throws for the bots.
   const botSeatLevel = state && !state.finished ? state.players[state.current].botLevel : undefined;
@@ -287,6 +309,8 @@ const PartyOnlineRoom = ({ roomId }: { roomId: string }) => {
       locked={busy || !myTurnReal}
       onDart={(value, multiplier) => void playDarts([{ baseValue: value, multiplier }])}
       onPass={passTurn}
+      onUndo={() => void undoLastDart()}
+      undoDisabled={!undoTarget}
       onQuit={() => (isHost && !state.finished ? void leaveRoom(roomId).finally(leave) : leave())}
       quitConfirmText={t(isHost ? "party.online.hostQuitConfirm" : "party.online.quitConfirm")}
       headerExtra={mySeat !== null && !state.finished && (

@@ -91,3 +91,28 @@ export async function applyPartyDartOnline(
   }
   throw new Error("Too many shot reports needed");
 }
+
+/** One dart (or visit) this device sent: the room version it produced and the shared state from before it. */
+export interface OnlineUndoEntry { version: number; before: PartyState }
+
+/**
+ * The state this device may go back to, or null. Taking a dart back is a new version that carries the earlier state
+ * (versions only ever go up), so it needs: nobody has moved since, it is still the thrower's own turn, and it is no
+ * bot's turn. A Battleship shot is never taken back: the shooter already heard from the server what it hit, and
+ * undoing it would let them probe a field for free.
+ */
+export function onlineUndoTarget(stack: OnlineUndoEntry[], roomVersion: number, state: PartyState, mySeats: number[]): PartyState | null {
+  const top = stack[stack.length - 1];
+  if (!top || top.version !== roomVersion || state.finished) return null;
+  if (!mySeats.includes(state.current) || state.players[state.current].botLevel) return null;
+  if (top.before.current !== state.current || top.before.round !== state.round || top.before.finished) return null;
+  if (state.mode === "battleship" && top.before.shots.length !== state.shots.length) return null;
+  return top.before;
+}
+
+/** The undo stack after a dart was taken back: the undone entry goes, and the one below now ends at the new version. */
+export function undoStackAfterUndo(stack: OnlineUndoEntry[], newVersion: number): OnlineUndoEntry[] {
+  const rest = stack.slice(0, -1);
+  const below = rest[rest.length - 1];
+  return below ? [...rest.slice(0, -1), { ...below, version: newVersion }] : rest;
+}

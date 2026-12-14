@@ -1,10 +1,10 @@
 import { describe, it, expect } from "vitest";
 import { mulberry32 } from "@/utils/bracketSeeding";
 import {
-  allCells, applyPartyDart, cellMultiplier, cellNumber, createPartyGame, isHiddenShip, isShipSunk, randomFleet, seaCell,
+  allCells, applyPartyDart, cellMultiplier, cellNumber, createPartyGame, passPartyTurn, isHiddenShip, isShipSunk, randomFleet, seaCell,
   BATTLESHIP_PRESETS, DEFAULT_PARTY_OPTIONS, type PartyOptions, type PartyState, type ShotReport,
 } from "./partyGames";
-import { applyPartyDartOnline, createPartySecret, maskPartyState, partyNeedsSecrets, revealAllSeats, unmaskSeat, type PartySecret } from "./partyOnline";
+import { applyPartyDartOnline, createPartySecret, onlineUndoTarget, undoStackAfterUndo, maskPartyState, partyNeedsSecrets, revealAllSeats, unmaskSeat, type PartySecret } from "./partyOnline";
 
 /** What online_room_probe_shot answers, worked out from the fleets (mirrors the SQL function). */
 const serverProbe = (fleets: string[][][]) => async (cell: string, shotsBefore: string[]): Promise<ShotReport> => {
@@ -139,5 +139,41 @@ describe("online Vault Cracker", () => {
     // The opened lock shows its number, the shut ones and everything of the other seat stay secret.
     expect(state.players[0].code).toEqual([target, 0, 0]);
     expect(state.players[1].code.every((n) => n === 0)).toBe(true);
+  });
+});
+
+describe("taking a dart back online", () => {
+  const start = () => createPartyGame("clock", ["A", "B"], DEFAULT_PARTY_OPTIONS);
+  it("goes back to the state before the dart, only while nobody moved on", () => {
+    const before = start();
+    const after = applyPartyDart(before, 1, 1);
+    expect(onlineUndoTarget([{ version: 3, before }], 3, after, [0])).toBe(before);
+    expect(onlineUndoTarget([{ version: 3, before }], 4, after, [0])).toBeNull();
+    expect(onlineUndoTarget([], 3, after, [0])).toBeNull();
+  });
+  it("never for somebody else's seat, a bot, a finished game or after the turn passed on", () => {
+    const before = start();
+    const after = applyPartyDart(before, 1, 1);
+    expect(onlineUndoTarget([{ version: 3, before }], 3, after, [1])).toBeNull();
+    const botBefore = createPartyGame("clock", ["A", "B"], DEFAULT_PARTY_OPTIONS, Math.random, { botLevels: ["medium", undefined] });
+    expect(onlineUndoTarget([{ version: 3, before: botBefore }], 3, applyPartyDart(botBefore, 1, 1), [0])).toBeNull();
+    expect(onlineUndoTarget([{ version: 3, before }], 3, { ...after, finished: true }, [0])).toBeNull();
+    const passed = passPartyTurn(after);
+    expect(onlineUndoTarget([{ version: 3, before }], 3, passed, [1])).toBeNull();
+  });
+  it("a Battleship shot is not taken back, a dart that missed the sea is", () => {
+    const before = createPartyGame("battleship", ["A", "B"], battleshipOptions("classic"), Math.random, { fogged: true });
+    const missed = applyPartyDart(before, 0, 1);
+    expect(onlineUndoTarget([{ version: 2, before }], 2, missed, [0])).toBe(before);
+    const shot = { ...missed, shots: ["20"] };
+    expect(onlineUndoTarget([{ version: 2, before }], 2, shot, [0])).toBeNull();
+  });
+  it("stacked undos walk back one dart at a time with rising versions", () => {
+    const s0 = start(); const s1 = applyPartyDart(s0, 1, 1); const s2 = applyPartyDart(s1, 2, 1);
+    const stack = [{ version: 2, before: s0 }, { version: 3, before: s1 }];
+    expect(onlineUndoTarget(stack, 3, s2, [0])).toBe(s1);
+    const next = undoStackAfterUndo(stack, 4);
+    expect(next).toEqual([{ version: 4, before: s0 }]);
+    expect(onlineUndoTarget(next, 4, s1, [0])).toBe(s0);
   });
 });

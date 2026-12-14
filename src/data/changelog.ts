@@ -1754,4 +1754,24 @@ export const CHANGELOG: ChangelogEntry[] = [
       tr: "Çevrimiçi odanın lobisinde ev sahibi her bot koltuğunun seviyesini ayrı ayrı seçer, başlamadan hemen önce bile.",
     },
   },
+  {
+    id: "2026-12-15-online-undo",
+    date: "2026-12-15",
+    title: {
+      de: "Würfe im Online-Spiel zurücknehmen",
+      en: "Take back darts in online games",
+      fr: "Annuler des fléchettes dans les parties en ligne",
+      pl: "Cofanie rzutów w grach online",
+      nl: "Worpen terugnemen in online spellen",
+      tr: "Çevrimiçi oyunlarda atışları geri al",
+    },
+    description: {
+      de: "In Online-Partyspielen kannst du deinen letzten Wurf in deiner Runde zurücknehmen; alle sehen es sofort. Bei Schiffe versenken geht das nicht für abgegebene Schüsse, weil der Server das Ergebnis schon verraten hat.",
+      en: "In online party games you can take back your last dart during your turn; everybody sees it at once. In Battleship a fired shot cannot be taken back, because the server has already told you what it hit.",
+      fr: "Dans les jeux de soirée en ligne, tu peux annuler ta dernière fléchette pendant ton tour ; tout le monde le voit aussitôt. À la bataille navale, un tir effectué ne peut pas être annulé, car le serveur a déjà révélé le résultat.",
+      pl: "W grach imprezowych online możesz cofnąć ostatni rzut w swojej kolejce; wszyscy widzą to od razu. W Statkach oddanego strzału nie da się cofnąć, bo serwer już zdradził wynik.",
+      nl: "In online partyspellen kun je je laatste worp in je beurt terugnemen; iedereen ziet het meteen. Bij Zeeslag kan een afgegeven schot niet terug, omdat de server het resultaat al heeft verteld.",
+      tr: "Çevrimiçi parti oyunlarında kendi sıranda son atışını geri alabilirsin; herkes hemen görür. Amiral Battı'da yapılan atış geri alınamaz, çünkü sunucu sonucu zaten söyledi.",
+    },
+  },
 ];
