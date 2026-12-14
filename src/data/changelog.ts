@@ -1794,4 +1794,24 @@ export const CHANGELOG: ChangelogEntry[] = [
       tr: "Random Finish ve Random Score gibi rastgele alıştırmalarda düello odasındaki tüm oyuncular artık aynı hedefleri aynı sırayla alır.",
     },
   },
+  {
+    id: "2026-12-15-training-autodarts",
+    date: "2026-12-15",
+    title: {
+      de: "Autodarts im Training",
+      en: "Autodarts in training",
+      fr: "Autodarts à l'entraînement",
+      pl: "Autodarts w treningu",
+      nl: "Autodarts in de training",
+      tr: "Antrenmanda Autodarts",
+    },
+    description: {
+      de: "Bei jeder Übung kannst du jetzt die Darts von deinem Autodarts-Board übernehmen, im normalen Training und im Duell-Raum, jeder an seinem Gerät. Es startet dafür nie ein Autodarts-Spiel, nur eine einfache Hilfs-Lobby.",
+      en: "In every drill you can now take the darts from your Autodarts board, in normal training and in duel rooms, each player on their own device. No Autodarts game is ever started, only a plain helper lobby.",
+      fr: "À chaque exercice, tu peux maintenant prendre les fléchettes de ton board Autodarts, à l'entraînement normal et en salle de duel, chacun sur son appareil. Aucune partie Autodarts n'est lancée, seulement un simple lobby d'appoint.",
+      pl: "W każdym ćwiczeniu możesz teraz brać rzuty z tarczy Autodarts, w zwykłym treningu i w pokoju pojedynku, każdy na swoim urządzeniu. Nigdy nie startuje gra Autodarts, tylko zwykłe lobby pomocnicze.",
+      nl: "Bij elke oefening kun je nu de darts van je Autodarts-board overnemen, in gewone training en in duelkamers, ieder op het eigen apparaat. Er start nooit een Autodarts-spel, alleen een eenvoudige hulp-lobby.",
+      tr: "Her alıştırmada artık atışları Autodarts tahtandan alabilirsin; normal antrenmanda ve düello odasında, herkes kendi cihazında. Hiçbir Autodarts oyunu başlatılmaz, yalnızca basit bir yardımcı lobi açılır.",
+    },
+  },
 ];

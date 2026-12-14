@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useRef, lazy, Suspense } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Trophy, Play, RotateCcw, CheckCircle, Camera, PartyPopper, Undo2, Flame, Heart, PiggyBank, Clock, Flag, Medal, Target } from "lucide-react";
+import { Trophy, Play, RotateCcw, CheckCircle, Camera, PartyPopper, Undo2, Flame, Heart, PiggyBank, Clock, Flag, Medal, Target, Radio } from "lucide-react";
 import { DartLoaderIcon as Loader2 } from "@/components/icons/DartIcons";
 import DartScoreInput from "@/components/game/DartScoreInput";
 import CheckoutSuggestion from "@/components/game/CheckoutSuggestion";
@@ -30,6 +30,8 @@ import { clubHasFeature } from "@/lib/planFeatures";
 import { useAuth } from "@/contexts/AuthContext";
 import { useOnlineRoom } from "@/hooks/useOnlineRoom";
 import { submitRoomProgress } from "@/lib/onlineRooms";
+import PartyInputArea from "@/components/party/PartyInputArea";
+import { usePartyInput } from "@/hooks/usePartyInput";
 import { drillDrawRandom, duelSeedOf } from "@/lib/drillRandom";
 import { TrainingDuelOpenRooms, TrainingDuelRoomScreen, TrainingDuelStandings, TrainingDuelStart } from "@/components/training/TrainingDuel";
 import {
@@ -290,6 +292,10 @@ const TrainingPage = () => {
   const [filterCategory, setFilterCategory] = useState<string>("all");
   const [drillState, setDrillState] = useState<DrillState | null>(null);
   const [cameraEnabled, setCameraEnabled] = useState(false);
+  // The darts can also come from an Autodarts board (a plain X01 carrier lobby, see PartyInputArea); camera and board exclude each other.
+  const dartInput = usePartyInput(drillState !== null);
+  const autodartsOn = dartInput.method === "autodarts";
+  const [runKey, setRunKey] = useState("run");
   const [drillConfig, setDrillConfig] = useState<DrillConfig>({});
   const [currentRecord, setCurrentRecord] = useState<RecordEntry | null>(null);
   const [brokeRecord, setBrokeRecord] = useState(false);
@@ -366,6 +372,7 @@ const TrainingPage = () => {
 
   /** Start an active drill session */
   const startDrill = (drill: TrainingDrill, config: DrillConfig = drillConfig, seed: number | null = null) => {
+    setRunKey(`run-${Date.now()}`);
     trackUsage("training_start");
     setBrokeRecord(false);
     setRtcFlash(false);
@@ -1205,6 +1212,7 @@ const TrainingPage = () => {
   }, [duelId, duelActive, drillState, selectedDrill, t]);
 
   const exitDrill = () => {
+    dartInput.setMethod("manual");
     if (duelId) navigate("/training", { replace: true });
     setDrillState(null);
     setSelectedDrill(null);
@@ -1258,7 +1266,12 @@ const TrainingPage = () => {
         toast({ title: t("plan.cameraGatedTitle"), description: t("plan.cameraGatedDesc") });
         return;
       }
+      if (!cameraEnabled) dartInput.setMethod("manual");
       setCameraEnabled((v) => !v);
+    };
+    const toggleAutodarts = () => {
+      if (!autodartsOn) setCameraEnabled(false);
+      dartInput.setMethod(autodartsOn ? "manual" : "autodarts");
     };
 
     return (
@@ -1293,6 +1306,19 @@ const TrainingPage = () => {
                 <Camera className="h-4 w-4" aria-hidden="true" />
                 {cameraEnabled ? t("training.cameraOff") : t("training.cameraScoring")}
               </button>
+              {dartInput.autodartsOffered && (
+                <button
+                  type="button"
+                  onClick={toggleAutodarts}
+                  aria-pressed={autodartsOn}
+                  className={`flex h-11 shrink-0 items-center gap-2 rounded-xl border px-3 text-[13px] font-semibold transition-colors ${
+                    autodartsOn ? "border-primary bg-primary/15 text-primary" : "border-border bg-card text-foreground"
+                  }`}
+                >
+                  <Radio className="h-4 w-4" aria-hidden="true" />
+                  Autodarts
+                </button>
+              )}
             </>
           )}
         />
@@ -1728,6 +1754,21 @@ const TrainingPage = () => {
                   infoBar={cameraTargetBar}
                 />
               </Suspense>
+            )}
+
+            {autodartsOn && (
+              <PartyInputArea
+                method="autodarts"
+                source={dartInput.source}
+                active={!drillState.finished}
+                paused={false}
+                onVisit={handleCameraRound}
+                onFallbackToManual={() => dartInput.setMethod("manual")}
+                onShowKeypad={() => undefined}
+                playerName={t("training.trainingPlayerName")}
+                dartsRemaining={Math.max(1, 3 - drillState.dartsThisRound)}
+                gameKey={`training-${selectedDrill.id}-${duelId ?? "local"}-${runKey}`}
+              />
             )}
 
             {/* Entry sits at the bottom of the screen, like the manual scoreboard. */}
