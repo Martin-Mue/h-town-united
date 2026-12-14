@@ -1,6 +1,7 @@
-import { Bot, Ship, Trophy } from "lucide-react";
+import { Bot, Trophy } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { cellLabel, isHiddenShip, isShipSunk, shipsAfloat, type PartyPlayer } from "@/utils/partyGames";
+import ShipCard from "./ShipCard";
 
 interface FleetStatusProps {
   player: PartyPlayer;
@@ -12,8 +13,8 @@ interface FleetStatusProps {
 }
 
 /**
- * One player's fleet: every ship by its type (patrol boat to carrier), grey while it floats and red and struck
- * through once it is sunk. Everybody sees which types are still afloat, the places stay hidden until revealed.
+ * One player's fleet as the same ship cards as in the placement: afloat in grey, sunk in red and struck through.
+ * Everybody sees which ship types are still afloat, the places stay hidden until revealed.
  */
 const FleetStatus = ({ player, shots, active, won, reveal: revealRequested }: FleetStatusProps) => {
   const { t } = useLanguage();
@@ -22,30 +23,20 @@ const FleetStatus = ({ player, shots, active, won, reveal: revealRequested }: Fl
   const reveal = revealRequested && !ships.some(isHiddenShip);
   const afloat = shipsAfloat(player, shots);
   return (
-    <li className={`space-y-2 rounded-xl border px-3 py-2.5 ${won ? "border-accent bg-accent/15" : active ? "border-primary bg-primary/10" : "border-border bg-card"} ${player.out ? "opacity-60" : ""}`}>
+    <li className={`space-y-1.5 rounded-xl border px-3 py-2 ${won ? "border-accent bg-accent/15" : active ? "border-primary bg-primary/10" : "border-border bg-card"} ${player.out ? "opacity-60" : ""}`} aria-current={active ? "true" : undefined}>
       <div className="flex items-center gap-2">
+        {active && <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-primary motion-safe:animate-pulse" />}
         {player.botLevel && <Bot className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
         <p className="min-w-0 flex-1 truncate text-[15px] font-semibold">{player.name}</p>
         {won && <Trophy className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />}
-        <span className="shrink-0 font-display text-sm font-bold tabular-nums">
+        <span className="shrink-0 font-display text-sm font-bold tabular-nums" aria-label={`${afloat} / ${ships.length}`}>
           {player.out ? t("party.out") : `${afloat}/${ships.length}`}
         </span>
       </div>
       <ul className="flex flex-wrap gap-1.5">
-        {ships.map((ship, i) => {
-          const sunk = isShipSunk(ship, shots);
-          return (
-            <li key={i} className={`flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-medium ${sunk ? "border-destructive/60 bg-destructive/15 text-destructive" : "border-border bg-muted/40 text-foreground"}`}>
-              <Ship className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span className={sunk ? "line-through" : ""}>{t(`party.ship.type.${ship.length}`)}</span>
-              <span className="flex gap-[2px]" aria-hidden="true">
-                {ship.map((cell) => (
-                  <span key={cell} className={`block h-2 w-2 rounded-[2px] ${sunk || (reveal && shots.includes(cell)) ? "bg-destructive" : reveal ? "bg-primary" : "bg-muted-foreground/40"}`} />
-                ))}
-              </span>
-            </li>
-          );
-        })}
+        {ships.map((ship, i) => (
+          <li key={i}><ShipCard length={ship.length} state={isShipSunk(ship, shots) ? "sunk" : "afloat"} compact /></li>
+        ))}
       </ul>
       {reveal && (
         <ul className="space-y-0.5 text-xs text-muted-foreground">

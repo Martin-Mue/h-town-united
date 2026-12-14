@@ -118,11 +118,12 @@ const LEGEND: { tone: RingTone; key: string }[] = [
   { tone: "sunk", key: "party.ship.legend.sunk" },
 ];
 /** What the colours of the ring mean. */
-export const BattleshipLegend = ({ label, showMine, mineLabel }: { label: (key: string) => string; showMine: boolean; mineLabel: string }) => (
+export const BattleshipLegend = ({ label, showMine, mineLabel, showExposed = false, exposedLabel = "" }: { label: (key: string) => string; showMine: boolean; mineLabel: string; showExposed?: boolean; exposedLabel?: string }) => (
   <ul className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
     {LEGEND.map((item) => (
       <li key={item.key} className="flex items-center gap-1"><span className={`block h-2.5 w-2.5 rounded-full ${DOT_CLASS[item.tone]}`} />{label(item.key)}</li>
     ))}
     {showMine && <li className="flex items-center gap-1"><span className={`block h-2.5 w-2.5 rounded-full ${DOT_CLASS.mine}`} />{mineLabel}</li>}
+    {showExposed && <li className="flex items-center gap-1"><span className={`block h-2.5 w-2.5 rounded-full ${DOT_CLASS.exposed}`} />{exposedLabel}</li>}
   </ul>
 );

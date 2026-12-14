@@ -1854,4 +1854,24 @@ export const CHANGELOG: ChangelogEntry[] = [
       tr: "Her gemi artık bir kart: hangilerinin açık olduğunu, hangisini yerleştirdiğini ve hangilerinin yerinde olduğunu görürsün. Dokunmak gemiyi önizler (yeşil uyar, kırmızı nedeniyle), sonra bırakırsın. Geri al, sıfırla ve rastgele ile.",
     },
   },
+  {
+    id: "2026-12-16-battleship-play-view",
+    date: "2026-12-16",
+    title: {
+      de: "Schiffe versenken: klarer Spielstand",
+      en: "Battleship: a clearer game state",
+      fr: "Bataille navale : un état de jeu plus clair",
+      pl: "Statki: czytelniejszy stan gry",
+      nl: "Zeeslag: een duidelijkere spelstand",
+      tr: "Amiral Battı: daha net oyun durumu",
+    },
+    description: {
+      de: "Groß steht, wer dran ist und wie viele Darts (mit Bonus) noch kommen. Jede Flotte zeigt ihre Schiffe als Karten (schwimmt oder versenkt), ein Schuss-Protokoll nennt die letzten fünf Würfe mit Treffer bei wem, und versenkte Schiffe werden beim Namen genannt. Am Ende gibt es eine Bilanz mit Würfen, Treffern und Quote.",
+      en: "Who is up and how many darts (with bonus) are left now stands out big. Every fleet shows its ships as cards (afloat or sunk), a shot log lists the last five throws with whose ship was hit, and sunk ships are announced by name. At the end there is a summary with shots, hits and accuracy.",
+      fr: "On voit en grand qui joue et combien de fléchettes (avec bonus) restent. Chaque flotte montre ses navires en cartes (à flot ou coulé), un journal liste les cinq derniers tirs avec le navire touché, et les navires coulés sont annoncés par leur nom. À la fin, un bilan avec tirs, touchés et précision.",
+      pl: "Duży napis pokazuje, kto jest na ruchu i ile lotek (z bonusem) zostało. Każda flota pokazuje statki jako karty (na wodzie lub zatopione), dziennik strzałów podaje pięć ostatnich rzutów z informacją, czyj statek trafiono, a zatopione statki są ogłaszane z nazwy. Na końcu podsumowanie ze strzałami, trafieniami i skutecznością.",
+      nl: "Groot staat wie er aan de beurt is en hoeveel darts (met bonus) er nog komen. Elke vloot toont zijn schepen als kaarten (drijft of gezonken), een schotlogboek noemt de laatste vijf worpen met wiens schip geraakt is, en gezonken schepen worden bij naam genoemd. Aan het eind volgt een overzicht met schoten, raak en score.",
+      tr: "Sırasının kimde olduğu ve kaç okun (bonus dahil) kaldığı büyük görünür. Her filo gemilerini kart olarak gösterir (yüzüyor ya da battı), atış günlüğü son beş atışı kimin gemisinin vurulduğuyla listeler ve batan gemiler adıyla duyurulur. Sonunda atış, isabet ve oran özeti gelir.",
+    },
+  },
 ];

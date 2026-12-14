@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Bot, ChevronDown, Eye, EyeOff, Heart, Lock, LockOpen, Skull, Trophy, Undo2, X } from "lucide-react";
+import { Bot, ChevronDown, Eye, EyeOff, Heart, Lock, LockOpen, ShieldCheck, ShieldAlert, Skull, Trophy, Undo2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import DartScoreInput from "@/components/game/DartScoreInput";
 import BattleshipRing, { BattleshipLegend, type RingEffect, type RingTone } from "@/components/party/BattleshipRing";
 import FleetStatus from "@/components/party/FleetStatus";
+import ShotLog from "@/components/party/ShotLog";
+import BattleshipSummary from "@/components/party/BattleshipSummary";
 import ShotBanner from "@/components/party/ShotBanner";
 import GolfHoleView from "@/components/party/GolfHoleView";
 import VaultView from "@/components/party/VaultView";
@@ -15,8 +17,9 @@ import {
   partySoundsEnabled, playBustSound, playGolfCupSound, playGolfPuttSound, playGolfWaterSound, playShipHitSound, playShipSplashSound,
   playShipSunkSound, playVaultOpenSound, playVaultTickSound, playVictorySound,
 } from "@/utils/sounds";
+import { shotBannerText, sunkShips } from "@/utils/battleshipText";
 import {
-  allCells, cellLabel, currentPartyTarget, golfTotal, isHiddenShip, isShipSunk, seaCell, totalRounds, turnLimit,
+  allCells, cellLabel, friendlyFireOn, currentPartyTarget, golfTotal, isHiddenShip, isShipSunk, seaCell, totalRounds, turnLimit,
   CLOCK_TARGETS, DARTS_PER_TURN, RING_LAYERS,
   type PartyDart, type PartyEvent, type PartyMode, type PartyPlayer, type PartyState,
 } from "@/utils/partyGames";
@@ -167,7 +170,20 @@ const PartyPlayScreen = ({
     t("party.targetOthers");
   const turnDarts = game.dartsThisTurn > 0 ? player.turnDarts : [];
   const rowLabels = { killer: t("party.killerBadge"), out: t("party.out"), holeStrokes: t("party.golf.strokes") };
+  /** The shot log entry that belongs to the last event (the same field), when there is one. */
+  const lastShot = (() => {
+    const e = game.lastEvent;
+    const entry = game.shotLog?.[game.shotLog.length - 1];
+    return game.mode === "battleship" && e && "cell" in e && entry && entry.cell === e.cell ? entry : null;
+  })();
+  const sunkNames = (() => {
+    const e = game.lastEvent;
+    if (game.mode !== "battleship" || !e || !game.shotLog) return [];
+    const entries = e.kind === "salvo" ? game.shotLog.slice(-e.shots) : e.kind === "sunk" && lastShot ? [lastShot] : [];
+    return entries.flatMap((entry) => sunkShips(entry, game.players, t)).map((s) => `${s.ship} · ${s.owner}`);
+  })();
   const eventText = (e: PartyEvent): string =>
+    lastShot && (e.kind === "hit" || e.kind === "sunk") ? shotBannerText(lastShot, game.players, t) :
     e.kind === "miss" ? t("party.ev.miss") :
     e.kind === "water" ? `${cellLabel(e.cell)}: ${t("party.ev.water")}` :
     e.kind === "near" ? `${cellLabel(e.cell)}: ${t("party.ev.near")}` :
@@ -191,6 +207,7 @@ const PartyPlayScreen = ({
     if (e.kind === "salvo") return e.shots > 0 ? { cells: game.shots.slice(-e.shots), kind: e.hits > 0 ? "hit" : "water", id } : null;
     if (e.kind === "sunk") return { cells: game.players.flatMap((p) => p.ships).filter((ship) => ship.includes(e.cell) && isShipSunk(ship, game.shots)).flat(), kind: "sunk", id };
     if (e.kind === "hit" || e.kind === "water" || e.kind === "near") return { cells: [e.cell], kind: e.kind, id };
+    if (e.kind === "own") return { cells: [e.cell], kind: "near", id };
     return null;
   })();
   /** The own fleet can be shown when its places are known on this device (they never are for the fleets of others). */
@@ -200,6 +217,7 @@ const PartyPlayScreen = ({
     const cell = seaCell(game, field);
     const mine = peek && canPeek && peekPlayer.ships.some((ship) => ship.includes(field));
     if (mine) return cell === "water" ? "mine" : "mineHit";
+    if (cell === "water" && game.exposed?.includes(field)) return "exposed";
     return cell;
   };
 
@@ -241,8 +259,27 @@ const PartyPlayScreen = ({
             </section>
           ) : (
             <section key={turnKey} className="rounded-2xl border border-primary/40 bg-primary/10 px-4 py-3 motion-safe:animate-banner-pop" aria-live="polite">
-              <p className="truncate text-xs font-semibold uppercase tracking-[0.12em] text-primary">{player.name}</p>
-              <p className="font-display text-2xl font-bold leading-tight">{targetText}</p>
+              {game.mode === "battleship" ? (
+                <>
+                  <div className="flex items-center gap-2">
+                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-primary">{t("party.ship.turnOf")}</p>
+                    <span className="ml-auto flex items-center gap-1 rounded-full border border-border bg-card/60 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                      {friendlyFireOn(game.options.battleship) ? <ShieldAlert className="h-3 w-3" aria-hidden="true" /> : <ShieldCheck className="h-3 w-3" aria-hidden="true" />}
+                      {t(friendlyFireOn(game.options.battleship) ? "party.ship.ffOn" : "party.ship.ffOff")}
+                    </span>
+                  </div>
+                  <p className="flex items-center gap-2 truncate font-display text-[28px] font-bold leading-tight">
+                    {player.botLevel && <Bot className="h-6 w-6 shrink-0 text-muted-foreground" aria-hidden="true" />}
+                    <span className="truncate">{player.name}</span>
+                  </p>
+                  <p className="text-sm font-medium text-foreground/80">{targetText}</p>
+                </>
+              ) : (
+                <>
+                  <p className="truncate text-xs font-semibold uppercase tracking-[0.12em] text-primary">{player.name}</p>
+                  <p className="font-display text-2xl font-bold leading-tight">{targetText}</p>
+                </>
+              )}
               <div className="mt-2 flex items-center gap-2">
                 {Array.from({ length: turnLimit(game) }, (_, i) => (
                   <span key={i} className={`flex h-9 min-w-[3.25rem] items-center justify-center rounded-lg border px-2 font-display text-base font-bold tabular-nums ${
@@ -251,13 +288,19 @@ const PartyPlayScreen = ({
                     {turnDarts[i] ? dartLabel(turnDarts[i], t("game.miss")) : "–"}
                   </span>
                 ))}
+                {game.mode === "battleship" && (
+                  <span className="ml-auto text-right text-xs font-semibold leading-tight text-foreground">
+                    {turnLimit(game) - game.dartsThisTurn === 1 ? t("party.ship.dartLeft") : t("party.ship.dartsLeft").replace("{n}", String(turnLimit(game) - game.dartsThisTurn))}
+                    {game.bonusDarts > 0 && <span className="block text-accent">{t("party.ship.bonusDarts").replace("{n}", String(game.bonusDarts))}</span>}
+                  </span>
+                )}
                 {game.lastTurnHalved && game.dartsThisTurn === 0 && <span className="ml-auto text-sm font-semibold text-destructive">{t("party.halved")}</span>}
               </div>
             </section>
           )}
 
           {game.lastEvent && (game.mode === "battleship" ? (
-            <ShotBanner event={game.lastEvent} text={eventText(game.lastEvent)} effectId={`${game.shots.length}-${game.dartsThisTurn}-${game.current}-${game.lastEvent.kind}`} />
+            <ShotBanner event={game.lastEvent} text={eventText(game.lastEvent)} sunk={sunkNames} effectId={`${game.shots.length}-${game.dartsThisTurn}-${game.current}-${game.lastEvent.kind}`} />
           ) : (
             <p className="rounded-xl border border-border bg-card px-3 py-2 text-center text-sm font-semibold" aria-live="polite">{eventText(game.lastEvent)}</p>
           ))}
@@ -270,7 +313,7 @@ const PartyPlayScreen = ({
                   <span className="text-xs text-muted-foreground">{t("party.ship.shotsFired")}</span>
                 </BattleshipRing>
               </div>
-              <BattleshipLegend label={t} showMine={peek && canPeek} mineLabel={t("party.ship.legend.mine")} />
+              <BattleshipLegend label={t} showMine={peek && canPeek} mineLabel={t("party.ship.legend.mine")} showExposed={(game.exposed ?? []).some((c) => !game.shots.includes(c))} exposedLabel={t("party.ship.legend.exposed")} />
               {canPeek && (
                 <Button variant="outline" className="h-11 w-full gap-2 rounded-xl" onClick={() => setPeek((v) => !v)}>
                   {peek ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />} {t(peek ? "party.ship.hideFleet" : "party.ship.showFleet")}
@@ -319,6 +362,8 @@ const PartyPlayScreen = ({
             />
           )}
 
+          {game.mode === "battleship" && <ShotLog entries={game.shotLog ?? []} players={game.players} />}
+
           <ul className="space-y-1.5">
             {game.players.map((p, i) => game.mode === "battleship" ? (
               <FleetStatus key={i} player={p} shots={game.shots} active={!game.finished && i === game.current} won={game.finished && game.winners.includes(i)} reveal={game.finished || (peek && i === peekSeat)} />
@@ -327,6 +372,7 @@ const PartyPlayScreen = ({
             ))}
           </ul>
 
+          {game.finished && game.mode === "battleship" && <BattleshipSummary game={game} />}
           {game.finished && finishedActions}
         </div>
       </div>
