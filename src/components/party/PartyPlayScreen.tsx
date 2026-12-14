@@ -9,7 +9,12 @@ import GolfHoleView from "@/components/party/GolfHoleView";
 import VaultView from "@/components/party/VaultView";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useScreenWakeLock } from "@/hooks/useScreenWakeLock";
-import { playShipHitSound, playShipSplashSound, playShipSunkSound } from "@/utils/sounds";
+import ConfettiBurst from "@/components/ConfettiBurst";
+import GolfScoreCard from "@/components/party/GolfScoreCard";
+import {
+  partySoundsEnabled, playBustSound, playGolfCupSound, playGolfPuttSound, playGolfWaterSound, playShipHitSound, playShipSplashSound,
+  playShipSunkSound, playVaultOpenSound, playVaultTickSound, playVictorySound,
+} from "@/utils/sounds";
 import {
   allCells, cellLabel, currentPartyTarget, golfTotal, isHiddenShip, isShipSunk, seaCell, totalRounds, turnLimit,
   CLOCK_TARGETS, DARTS_PER_TURN, RING_LAYERS,
@@ -105,17 +110,37 @@ const PartyPlayScreen = ({
   const [peek, setPeek] = useState(false);
   useScreenWakeLock(!game.finished);
 
-  // Battleship: a sound for every shot that was fired (the same switch as in the other games).
-  const shotsFired = useRef(game.shots.length);
+  // A sound (the same switch as in the other games) and a burst of confetti for what the last dart did. It follows
+  // the event of the state, so darts of the other devices in an online game are heard too.
+  const [confetti, setConfetti] = useState<{ key: number; count: number } | null>(null);
+  const seenEvent = useRef(game.lastEvent);
+  const seenFinished = useRef(game.finished);
   useEffect(() => {
-    const fired = game.shots.length;
-    if (game.mode === "battleship" && fired > shotsFired.current && window.localStorage.getItem("dart-sound-enabled") !== "false") {
-      const e = game.lastEvent;
-      if (e?.kind === "sunk") playShipSunkSound();
-      else if (e?.kind === "hit" || (e?.kind === "salvo" && e.hits > 0)) playShipHitSound();
-      else playShipSplashSound();
+    const e = game.lastEvent;
+    const eventIsNew = e !== seenEvent.current;
+    seenEvent.current = e;
+    const justFinished = game.finished && !seenFinished.current;
+    seenFinished.current = game.finished;
+    const sound = partySoundsEnabled();
+    if (eventIsNew && e) {
+      if (e.kind === "sunk") { if (sound) playShipSunkSound(); setConfetti({ key: Date.now(), count: 26 }); }
+      else if (e.kind === "hit" || (e.kind === "salvo" && e.hits > 0)) { if (sound) playShipHitSound(); }
+      else if (e.kind === "water" || e.kind === "near" || e.kind === "salvo") { if (sound && game.mode === "battleship") playShipSplashSound(); }
+      else if (e.kind === "golf") {
+        if (sound) {
+          if (e.result === "cup") playGolfCupSound();
+          else if (e.result === "water") playGolfWaterSound();
+          else if (e.result === "advance" || e.result === "shortcut") playGolfPuttSound();
+        }
+        if (e.result === "cup") setConfetti({ key: Date.now(), count: 22 });
+      } else if (e.kind === "vault") {
+        if (sound) { if (e.result === "open") playVaultOpenSound(); else if (e.result !== "none") playVaultTickSound(); }
+      } else if (e.kind === "bust") { if (sound) playBustSound(); }
     }
-    shotsFired.current = fired;
+    if (justFinished) {
+      if (sound) playVictorySound();
+      setConfetti({ key: Date.now() + 1, count: 70 });
+    }
   }, [game]);
 
   // At the hot-seat table the own fleet is only shown on request and hides again when the turn passes on.
@@ -204,9 +229,9 @@ const PartyPlayScreen = ({
         <div className="mx-auto max-w-xl space-y-3">
           {banner}
           {game.finished ? (
-            <section className="rounded-2xl border border-border bg-card p-5 text-center">
+            <section className="rounded-2xl border border-accent/50 bg-card p-5 text-center motion-safe:animate-banner-pop">
               <span aria-hidden="true" className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-accent/15 text-accent">
-                <Trophy className="h-8 w-8" />
+                <Trophy className="h-8 w-8 motion-safe:animate-trophy-shine" />
               </span>
               <h2 className="break-words font-display text-[28px] font-bold leading-tight">{game.winners.map((i) => game.players[i].name).join(" & ")}</h2>
               <p className="mt-1 text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">
@@ -214,7 +239,7 @@ const PartyPlayScreen = ({
               </p>
             </section>
           ) : (
-            <section className="rounded-2xl border border-primary/40 bg-primary/10 px-4 py-3" aria-live="polite">
+            <section key={turnKey} className="rounded-2xl border border-primary/40 bg-primary/10 px-4 py-3 motion-safe:animate-banner-pop" aria-live="polite">
               <p className="truncate text-xs font-semibold uppercase tracking-[0.12em] text-primary">{player.name}</p>
               <p className="font-display text-2xl font-bold leading-tight">{targetText}</p>
               <div className="mt-2 flex items-center gap-2">
@@ -239,7 +264,7 @@ const PartyPlayScreen = ({
           {game.mode === "battleship" && (
             <section className="space-y-2 rounded-2xl border border-border bg-card p-3">
               <div key={effect?.id ?? "calm"} className={effect && (effect.kind === "hit" || effect.kind === "sunk") ? "motion-safe:animate-ship-shake" : ""}>
-                <BattleshipRing layers={seaLayers} toneOf={toneOf} effect={effect} hotNumbers={game.hotNumbers} maxWidthClass={seaLayers.length > 1 ? "max-w-[300px]" : "max-w-[250px]"}>
+                <BattleshipRing layers={seaLayers} toneOf={toneOf} toneLabel={(tone) => t(`party.ship.legend.${tone === "mineHit" ? "hit" : tone}`)} effect={effect} hotNumbers={game.hotNumbers} maxWidthClass={seaLayers.length > 1 ? "max-w-[300px]" : "max-w-[250px]"}>
                   <span className="font-display text-2xl font-bold tabular-nums">{game.shots.length}<span className="text-sm text-muted-foreground">/{allCells(game.options.battleship.grid).length}</span></span>
                   <span className="text-xs text-muted-foreground">{t("party.ship.shotsFired")}</span>
                 </BattleshipRing>
@@ -261,19 +286,34 @@ const PartyPlayScreen = ({
               maxStrokes={game.options.minigolf.maxStrokes}
               labels={{ tee: t("party.golf.tee"), cup: t("party.golf.cup"), strokes: t("party.golf.strokes") }}
               lastCell={game.lastEvent?.kind === "golf" ? game.lastEvent.cell : ""}
+              result={game.lastEvent?.kind === "golf" && game.dartsThisTurn > 0 ? game.lastEvent.result : null}
+              effectId={`${game.hole}-${player.strokes}-${game.current}-${game.dartsThisTurn}`}
             />
           )}
           {game.mode === "minigolf" && game.lastHoleScores && !game.finished && (
-            <p className="rounded-xl border border-accent/40 bg-accent/10 px-3 py-2 text-center text-sm font-semibold" aria-live="polite">
+            <p className="rounded-xl border border-accent/40 bg-accent/10 px-3 py-2 text-center text-sm font-semibold motion-safe:animate-banner-pop" aria-live="polite">
               {t("party.golf.holeDone")}: {game.players.map((p, i) => `${p.name} ${game.lastHoleScores![i]}`).join(" · ")}
             </p>
+          )}
+          {game.mode === "minigolf" && (game.hole > 0 || game.finished) && (
+            <GolfScoreCard
+              players={game.players}
+              course={game.course}
+              maxStrokes={game.options.minigolf.maxStrokes}
+              currentHole={game.finished ? -1 : game.hole}
+              labels={{ hole: t("party.golf.hole"), par: t("party.golf.par"), total: t("party.golf.total") }}
+            />
           )}
           {game.mode === "vault" && !game.finished && (
             <VaultView
               lockCount={player.code.length}
               unlocked={player.unlocked}
+              code={player.code}
               lo={player.lo}
               hi={player.hi}
+              result={game.lastEvent?.kind === "vault" && game.dartsThisTurn > 0 ? game.lastEvent.result : null}
+              guess={game.lastEvent?.kind === "vault" && game.dartsThisTurn > 0 ? game.lastEvent.number : 0}
+              effectId={`${game.current}-${player.unlocked}-${game.dartsThisTurn}-${game.round}-${player.lo}-${player.hi}`}
               labels={{ lock: t("party.vault.lock"), between: t("party.vault.between") }}
             />
           )}
@@ -289,6 +329,8 @@ const PartyPlayScreen = ({
           {game.finished && finishedActions}
         </div>
       </div>
+
+      {confetti && <ConfettiBurst triggerKey={confetti.key} count={confetti.count} />}
 
       {!game.finished && (
         <div className="shrink-0 border-t border-border px-3 pb-2 pt-2">

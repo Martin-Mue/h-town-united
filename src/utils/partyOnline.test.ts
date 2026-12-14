@@ -60,6 +60,14 @@ describe("masking secrets", () => {
     expect(maskPartyState(own).players[1].code.every((n) => n === 0)).toBe(true);
   });
 
+  it("a lock that is open shows its number to everybody, the shut ones stay secret", () => {
+    const state = createPartyGame("vault", ["A", "B"], DEFAULT_PARTY_OPTIONS, Math.random, { fogged: true });
+    const secret: PartySecret = { code: [7, 12, 3] };
+    const own = unmaskSeat(state, 0, secret);
+    const opened = { ...own, players: own.players.map((p, i) => (i === 0 ? { ...p, unlocked: 1 } : p)) };
+    expect(maskPartyState(opened).players[0].code).toEqual([7, 0, 0]);
+  });
+
   it("only Battleship and Vault Cracker need secrets", () => {
     expect(partyNeedsSecrets("battleship")).toBe(true);
     expect(partyNeedsSecrets("vault")).toBe(true);
@@ -128,6 +136,8 @@ describe("online Vault Cracker", () => {
     state = maskPartyState(await applyPartyDartOnline(view, target, 1, never, 1));
     expect(state.players[0].unlocked).toBe(1);
     expect(state.lastEvent).toEqual({ kind: "vault", result: "open", number: target });
-    expect(state.players.every((p) => p.code.every((n) => n === 0))).toBe(true);
+    // The opened lock shows its number, the shut ones and everything of the other seat stay secret.
+    expect(state.players[0].code).toEqual([target, 0, 0]);
+    expect(state.players[1].code.every((n) => n === 0)).toBe(true);
   });
 });

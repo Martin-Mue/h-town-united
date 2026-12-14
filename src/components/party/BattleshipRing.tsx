@@ -48,6 +48,8 @@ interface BattleshipRingProps {
   hotNumbers?: number[];
   /** Width limit of the ring; the play screen shares the phone with the score pad, so it uses a smaller one. */
   maxWidthClass?: string;
+  /** Spoken name of a field state, so the colours are not the only way to tell them apart (screen readers). */
+  toneLabel?: (tone: RingTone) => string;
   /** Shown in the middle of the ring. */
   children?: ReactNode;
 }
@@ -57,7 +59,7 @@ interface BattleshipRingProps {
  * a run of neighbours on this ring, so the ring shows exactly what the real board has next to each other. With rings
  * each number carries three dots for its single, double and treble.
  */
-const BattleshipRing = ({ layers, toneOf, onPick, activeLayer, hotNumbers = [], effect, maxWidthClass = "max-w-[340px]", children }: BattleshipRingProps) => {
+const BattleshipRing = ({ layers, toneOf, onPick, activeLayer, hotNumbers = [], effect, maxWidthClass = "max-w-[340px]", toneLabel, children }: BattleshipRingProps) => {
   const split = layers.length > 1;
   const flare = (cell: string) => (effect?.cells.includes(cell) ? EFFECT_CLASS[effect.kind] : "");
   return (
@@ -73,6 +75,7 @@ const BattleshipRing = ({ layers, toneOf, onPick, activeLayer, hotNumbers = [], 
             key={split ? number : `${number}-${effect?.id ?? ""}`}
             type="button"
             disabled={!onPick}
+            aria-label={toneLabel && !split ? `${number}: ${toneLabel(toneOf(`${number}${layers[0]}`))}` : undefined}
             onClick={() => onPick?.(number)}
             className={`flex h-full w-full flex-col items-center justify-center rounded-full border-2 font-display text-[15px] font-bold leading-none tabular-nums transition-colors disabled:cursor-default ${
               split ? `${hot ? "border-accent bg-accent/15" : "border-border bg-card"} text-foreground` : `${TONE_CLASS[toneOf(`${number}${layers[0]}`)]} ${flare(`${number}${layers[0]}`)}`
@@ -82,7 +85,7 @@ const BattleshipRing = ({ layers, toneOf, onPick, activeLayer, hotNumbers = [], 
             {split && (
               <span className="mt-[2px] flex gap-[2px]">
                 {layers.map((layer) => (
-                  <span key={`${layer}-${flare(`${number}${layer}`) ? effect?.id : ""}`} className={`block h-[6px] w-[6px] rounded-full ${DOT_CLASS[toneOf(`${number}${layer}`)]} ${flare(`${number}${layer}`)} ${activeLayer === layer ? "outline outline-1 outline-offset-1 outline-primary" : ""}`} />
+                  <span key={`${layer}-${flare(`${number}${layer}`) ? effect?.id : ""}`} className={`block h-[7px] w-[7px] rounded-full ${DOT_CLASS[toneOf(`${number}${layer}`)]} ${flare(`${number}${layer}`)} ${activeLayer === layer ? "outline outline-1 outline-offset-1 outline-primary" : ""}`} />
                 ))}
               </span>
             )}

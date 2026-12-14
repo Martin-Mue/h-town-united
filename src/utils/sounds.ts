@@ -168,3 +168,44 @@ export function playShipSunkSound() {
   setTimeout(() => playTone(55, 0.5, "sawtooth", 0.12), 200);
   vibrate([120, 60, 160]);
 }
+
+/** Minigolf: the ball rolls on to the next field (a soft putt) */
+export function playGolfPuttSound() {
+  playTone(260, 0.07, "triangle", 0.1);
+  setTimeout(() => playTone(520, 0.06, "sine", 0.06), 60);
+  vibrate(25);
+}
+
+/** Minigolf: the ball drops into the cup */
+export function playGolfCupSound() {
+  [392, 523, 659].forEach((freq, i) => setTimeout(() => playTone(freq, i === 2 ? 0.3 : 0.1, "sine", 0.13), i * 90));
+  vibrate([40, 30, 90]);
+}
+
+/** Minigolf: the ball flies into the water */
+export function playGolfWaterSound() {
+  playTone(420, 0.1, "sine", 0.09);
+  setTimeout(() => playTone(250, 0.14, "sine", 0.08), 80);
+  setTimeout(() => playTone(150, 0.2, "sine", 0.07), 170);
+  vibrate([30, 40, 30]);
+}
+
+/** Vault Cracker: a wrong number, the dial clicks past (higher / lower) */
+export function playVaultTickSound() {
+  playTone(1400, 0.03, "square", 0.05);
+  setTimeout(() => playTone(1100, 0.04, "square", 0.04), 55);
+  vibrate(20);
+}
+
+/** Vault Cracker: a lock opens */
+export function playVaultOpenSound() {
+  playTone(220, 0.08, "square", 0.1);
+  setTimeout(() => playTone(330, 0.08, "square", 0.1), 90);
+  setTimeout(() => playTone(880, 0.35, "sine", 0.13), 190);
+  vibrate([50, 40, 120]);
+}
+
+/** Whether the sound switch of the settings is on (the same one every game uses). */
+export function partySoundsEnabled(): boolean {
+  try { return window.localStorage.getItem("dart-sound-enabled") !== "false"; } catch { return true; }
+}

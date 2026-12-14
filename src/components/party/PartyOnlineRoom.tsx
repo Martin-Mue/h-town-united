@@ -22,6 +22,7 @@ import {
 import type { BotLevel } from "@/types/game";
 import { createPartyGame, passPartyTurn, turnLimit, DEFAULT_PARTY_OPTIONS, type PartyMode, type PartyOptions, type PartyState, type ShotReport } from "@/utils/partyGames";
 import { throwPartyBotDart } from "@/utils/partyBot";
+import { partySoundsEnabled, playTurnSwitchSound } from "@/utils/sounds";
 import { applyPartyDartOnline, createPartySecret, maskPartyState, partyNeedsSecrets, revealAllSeats, unmaskSeat, type PartySecret } from "@/utils/partyOnline";
 
 /** Pause before a bot throws, so the table can follow what it does. */
@@ -153,6 +154,17 @@ const PartyOnlineRoom = ({ roomId }: { roomId: string }) => {
     if (state.finished) return revealAllSeats(state, secrets as Record<number, PartySecret | undefined>);
     return mySeat !== null ? unmaskSeat(state, mySeat, secrets[mySeat] as PartySecret | undefined) : state;
   }, [state, secrets, mySeat]);
+
+  // A short buzz and a soft sound when the turn comes round to this device (Android; iPhones have no vibration).
+  const myTurnNow = !!state && !state.finished && iControlTurn && !state.players[state.current]?.botLevel;
+  const wasMyTurn = useRef(false);
+  useEffect(() => {
+    if (myTurnNow && !wasMyTurn.current && partySoundsEnabled()) {
+      playTurnSwitchSound();
+      if (typeof navigator.vibrate === "function") navigator.vibrate([60, 40, 60]);
+    }
+    wasMyTurn.current = myTurnNow;
+  }, [myTurnNow]);
 
   // ---- Screens ----
   const centered = (children: React.ReactNode) => (

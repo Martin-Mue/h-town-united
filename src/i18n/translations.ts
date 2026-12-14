@@ -260,6 +260,7 @@ export const translations: Record<string, Record<Language, string>> = {
   "party.opt.off": { de: "Aus", en: "Off", fr: "Non", pl: "Nie", nl: "Uit", tr: "Kapalı" },
   "party.golf.hole": { de: "Bahn", en: "Hole", fr: "Trou", pl: "Dołek", nl: "Baan", tr: "Delik" },
   "party.golf.par": { de: "Par", en: "Par", fr: "Par", pl: "Par", nl: "Par", tr: "Par" },
+  "party.golf.total": { de: "Gesamt", en: "Total", fr: "Total", pl: "Razem", nl: "Totaal", tr: "Toplam" },
   "party.golf.strokes": { de: "Schläge", en: "Strokes", fr: "Coups", pl: "Uderzenia", nl: "Slagen", tr: "Vuruş" },
   "party.golf.tee": { de: "Abschlag", en: "Tee", fr: "Départ", pl: "Start", nl: "Afslag", tr: "Başlangıç" },
   "party.golf.cup": { de: "Loch", en: "Cup", fr: "Trou", pl: "Dołek", nl: "Gat", tr: "Delik" },

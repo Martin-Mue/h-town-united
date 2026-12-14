@@ -154,6 +154,34 @@ export default {
           "60%": { opacity: "1", transform: "scale(1.06)" },
           "100%": { opacity: "1", transform: "scale(1)" },
         },
+        // Party games: minigolf ball hop and sink, vault lock opening, revealed digits, higher/lower arrows
+        "ball-hop": {
+          "0%, 100%": { transform: "translateY(0) scale(1)" },
+          "50%": { transform: "translateY(-16px) scale(1.12)" },
+        },
+        "ball-sink": {
+          "0%": { transform: "scale(1)", opacity: "1" },
+          "60%": { transform: "scale(0.5)", opacity: "1" },
+          "100%": { transform: "scale(0.5)", opacity: "0.35" },
+        },
+        "lock-open": {
+          "0%": { transform: "scale(1) rotate(0)", boxShadow: "0 0 0 0 hsl(var(--accent) / 0.9)" },
+          "40%": { transform: "scale(1.35) rotate(-14deg)" },
+          "100%": { transform: "scale(1) rotate(0)", boxShadow: "0 0 0 18px hsl(var(--accent) / 0)" },
+        },
+        "digit-reveal": {
+          "0%": { opacity: "0", transform: "translateY(10px) scale(0.5)" },
+          "70%": { opacity: "1", transform: "translateY(-2px) scale(1.15)" },
+          "100%": { opacity: "1", transform: "translateY(0) scale(1)" },
+        },
+        "arrow-up": {
+          "0%": { opacity: "0", transform: "translateY(14px)" },
+          "100%": { opacity: "1", transform: "translateY(0)" },
+        },
+        "arrow-down": {
+          "0%": { opacity: "0", transform: "translateY(-14px)" },
+          "100%": { opacity: "1", transform: "translateY(0)" },
+        },
       },
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
@@ -172,6 +200,12 @@ export default {
         "ship-near": "ship-near 1s ease-in-out 2",
         "ship-shake": "ship-shake 0.45s ease-in-out both",
         "banner-pop": "banner-pop 0.35s ease-out both",
+        "ball-hop": "ball-hop 0.5s ease-out both",
+        "ball-sink": "ball-sink 0.6s ease-in both",
+        "lock-open": "lock-open 0.9s ease-out both",
+        "digit-reveal": "digit-reveal 0.6s ease-out both",
+        "arrow-up": "arrow-up 0.4s ease-out both",
+        "arrow-down": "arrow-down 0.4s ease-out both",
       },
     },
   },

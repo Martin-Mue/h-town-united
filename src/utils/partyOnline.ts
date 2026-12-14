@@ -42,7 +42,8 @@ export function maskPartyState(state: PartyState): PartyState {
     players: state.players.map((p) => ({
       ...p,
       ships: p.ships.map((ship) => (isHiddenShip(ship) || isShipSunk(ship, state.shots) ? ship : hiddenShip(ship.length))),
-      code: p.code.map(() => 0),
+      // Opened locks are public (the number is on show); the ones still shut stay secret.
+      code: p.code.map((c, i) => (i < p.unlocked ? c : 0)),
     })),
   };
 }

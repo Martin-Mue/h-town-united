@@ -32,6 +32,9 @@ const ConfettiBurst = ({ triggerKey, count = 40 }: ConfettiBurstProps) => {
     [triggerKey, count]
   );
 
+  // Falling pieces are pure motion: people who asked for less of it get none.
+  if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return null;
+
   return (
     <div key={triggerKey} className="pointer-events-none fixed inset-0 z-[60] overflow-hidden">
       {pieces.map((c) => (
