@@ -52,7 +52,7 @@ const PartyOnlineStart = ({ mode, options, onOpenRoom }: PartyOnlineStartProps) 
   const load = useCallback(async () => {
     if (!clubId) return;
     try {
-      setRooms(await loadOpenRooms(clubId));
+      setRooms(await loadOpenRooms(clubId, "party"));
       setUnavailable(false);
     } catch (e) {
       if (e instanceof RoomsUnavailableError) setUnavailable(true);

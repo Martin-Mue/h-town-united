@@ -60,3 +60,8 @@ export function notifyDuelPlayed(otherUserId: string, playerName: string, finish
 export function notifyPartyRoomInvited(userIds: string[], hostName: string, gameLabel: string, roomId: string): void {
   userIds.forEach((id) => sendPush(id, "Party-Spiel online", `${hostName} lädt dich zu ${gameLabel} ein – spiel von zu Hause mit.`, `/party?room=${roomId}`));
 }
+
+/** A training duel room is open (see online_rooms, kind training). */
+export function notifyTrainingDuelInvited(userIds: string[], hostName: string, drillName: string, roomId: string): void {
+  userIds.forEach((id) => sendPush(id, "Trainingsduell", `${hostName} fordert dich zu „${drillName}“ heraus – ihr trainiert gleichzeitig von zu Hause.`, `/training?room=${roomId}`));
+}

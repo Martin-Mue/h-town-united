@@ -7,6 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
  * holds what only one seat may see (fleets, vault codes).
  */
 
+export type OnlineRoomKind = "party" | "training";
 export type OnlineRoomStatus = "lobby" | "placing" | "active" | "finished" | "canceled";
 /** How a device gets its darts in: the keypad, the phone camera (LiveCamera) or an Autodarts board. */
 export type InputMethod = "manual" | "camera" | "autodarts";
@@ -15,7 +16,7 @@ export const INPUT_METHODS: InputMethod[] = ["manual", "camera", "autodarts"];
 export interface OnlineRoomRow {
   id: string;
   club_id: string;
-  kind: "party";
+  kind: OnlineRoomKind;
   game: string;
   status: OnlineRoomStatus;
   host_user_id: string;
@@ -99,10 +100,10 @@ export async function loadRoomSecrets(roomId: string): Promise<Record<number, un
 }
 
 /** Rooms of the club that are still open or running, newest first (lobby list). */
-export async function loadOpenRooms(clubId: string, game?: string): Promise<{ rooms: OnlineRoomRow[]; players: OnlineRoomPlayer[] }> {
+export async function loadOpenRooms(clubId: string, kind: OnlineRoomKind, game?: string): Promise<{ rooms: OnlineRoomRow[]; players: OnlineRoomPlayer[] }> {
   const since = new Date(Date.now() - 12 * 3600 * 1000).toISOString();
   let query = db.from("online_rooms").select("id, club_id, kind, game, status, host_user_id, max_seats, config, version, turn_seat, created_at, updated_at")
-    .eq("club_id", clubId).in("status", ["lobby", "placing", "active"]).gte("updated_at", since).order("created_at", { ascending: false });
+    .eq("club_id", clubId).eq("kind", kind).in("status", ["lobby", "placing", "active"]).gte("updated_at", since).order("created_at", { ascending: false });
   if (game) query = query.eq("game", game);
   const rooms = (unwrap(await query) as OnlineRoomRow[] | null) ?? [];
   if (rooms.length === 0) return { rooms, players: [] };
@@ -126,6 +127,15 @@ export const submitRoomState = async (roomId: string, expectedVersion: number, s
   Number(await rpc("submit_online_room_state", { _room_id: roomId, _expected_version: expectedVersion, _state: state, _turn_seat: turnSeat, _finished: finished }));
 export const probeRoomShot = async (roomId: string, cell: string, shotsBefore: string[]): Promise<unknown> =>
   rpc("online_room_probe_shot", { _room_id: roomId, _cell: cell, _shots_before: shotsBefore });
+
+export const createTrainingRoom = async (drill: string, config: Record<string, unknown>, maxSeats: number, myName: string): Promise<string> =>
+  String(await rpc("create_online_training_room", { _drill: drill, _config: config, _max_seats: maxSeats, _my_name: myName }));
+/** Training rooms: everybody reports their own progress; the room ends when all are finished. */
+export const submitRoomProgress = async (roomId: string, data: Record<string, unknown>, finished: boolean): Promise<void> => { await rpc("submit_online_room_progress", { _room_id: roomId, _data: data, _finished: finished }); };
+export interface OnlineRoomProgressRow { room_id: string; seat: number; data: Record<string, unknown>; finished: boolean; updated_at: string }
+export async function loadRoomProgress(roomId: string): Promise<OnlineRoomProgressRow[]> {
+  return (unwrap(await db.from("online_room_progress").select("*").eq("room_id", roomId)) as OnlineRoomProgressRow[] | null) ?? [];
+}
 
 // ---------------------------------------------------------------------------------------------
 // Pure rules shared by the hook and the screens (unit-tested).

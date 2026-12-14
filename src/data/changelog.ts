@@ -1694,4 +1694,24 @@ export const CHANGELOG: ChangelogEntry[] = [
       tr: "Tüm parti oyunları artık çevrimiçi de oynanıyor: oda aç, üyeleri davet et, herkes kendi cihazından oynar. Herkes kendisi için tuşlar, kamera veya Autodarts seçer. Amiral Battı’daki filolar ve kasadaki kodlar oyun bitene kadar gizli kalır.",
     },
   },
+  {
+    id: "2026-12-16-online-training-duel",
+    date: "2026-12-16",
+    title: {
+      de: "Training online gegeneinander",
+      en: "Training online against each other",
+      fr: "Entraînement en ligne les uns contre les autres",
+      pl: "Trening online przeciw sobie",
+      nl: "Training online tegen elkaar",
+      tr: "Çevrimiçi karşılıklı antrenman",
+    },
+    description: {
+      de: "Bei jeder Übung (außer Bull Control) kannst du einen Duell-Raum eröffnen: alle spielen dieselbe Übung gleichzeitig von zu Hause, mit Tippen oder Kamera, und sehen live den Stand aller.",
+      en: "For every drill (except Bull Control) you can open a duel room: everybody plays the same drill at the same time from home, with keypad or camera, and sees everyone's standing live.",
+      fr: "Pour chaque exercice (sauf Bull Control) tu peux ouvrir une salle de duel : tout le monde fait le même exercice en même temps de chez soi, au clavier ou à la caméra, et voit le classement en direct.",
+      pl: "Przy każdym ćwiczeniu (poza Bull Control) możesz otworzyć pokój pojedynku: wszyscy grają to samo ćwiczenie jednocześnie z domu, przyciskami lub kamerą, i widzą stan wszystkich na żywo.",
+      nl: "Bij elke oefening (behalve Bull Control) kun je een duelkamer openen: iedereen doet dezelfde oefening tegelijk thuis, met toetsen of camera, en ziet live ieders stand.",
+      tr: "Her alıştırmada (Bull Control hariç) bir düello odası açabilirsin: herkes aynı alıştırmayı aynı anda evinden, tuşlarla veya kamerayla oynar ve herkesin durumunu canlı görür.",
+    },
+  },
 ];

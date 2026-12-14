@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bot, Camera, Keyboard, Radio, Wifi, WifiOff, X } from "lucide-react";
+import { Bot, Wifi, WifiOff, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DartLoaderIcon as Loader2 } from "@/components/icons/DartIcons";
 import { useAuth } from "@/contexts/AuthContext";
@@ -11,11 +11,13 @@ import { usePartyInput } from "@/hooks/usePartyInput";
 import BattleshipPlacement from "@/components/party/BattleshipPlacement";
 import PartyInputArea, { PartyInputSwitch } from "@/components/party/PartyInputArea";
 import PartyInputPicker from "@/components/party/PartyInputPicker";
+import OnlineRoomSeat from "@/components/party/OnlineRoomSeat";
+import { INPUT_ICONS } from "@/components/party/inputIcons";
 import PartyPlayScreen from "@/components/party/PartyPlayScreen";
 import type { DetectedDart } from "@/components/game/LiveCamera";
 import {
   ROOM_IDLE_ABORT_SECONDS, StaleRoomError, abortIdleRoom, addRoomBot, beginRoom, leaveRoom, loadRoomPlayers, probeRoomShot, removeRoomSeat, setRoomInput, setRoomSecret, startRoom,
-  type InputMethod, type OnlineRoomPlayer,
+  type OnlineRoomPlayer,
 } from "@/lib/onlineRooms";
 import type { BotLevel } from "@/types/game";
 import { createPartyGame, turnLimit, DEFAULT_PARTY_OPTIONS, type PartyMode, type PartyOptions, type PartyState, type ShotReport } from "@/utils/partyGames";
@@ -24,7 +26,6 @@ import { applyPartyDartOnline, createPartySecret, maskPartyState, partyNeedsSecr
 
 /** Pause before a bot throws, so the table can follow what it does. */
 const BOT_DART_DELAY_MS = 1100;
-const INPUT_ICONS: Record<InputMethod, typeof Camera> = { manual: Keyboard, camera: Camera, autodarts: Radio };
 
 interface Dart { baseValue: number; multiplier: number }
 
@@ -188,7 +189,7 @@ const PartyOnlineRoom = ({ roomId }: { roomId: string }) => {
         <section className="space-y-2" aria-label={t("party.players")}>
           {Array.from({ length: room.max_seats }, (_, seat) => {
             const p = players.find((x) => x.seat === seat);
-            return <LobbySeat key={seat} player={p} canRemove={isHost && !!p && seat !== 0} onRemove={() => void removeRoomSeat(roomId, seat).then(refresh).catch(fail)} />;
+            return <OnlineRoomSeat key={seat} player={p} canRemove={isHost && !!p && seat !== 0} onRemove={() => void removeRoomSeat(roomId, seat).then(refresh).catch(fail)} />;
           })}
           {isHost && players.length < room.max_seats && (
             <div className="grid grid-cols-2 gap-2">
@@ -316,19 +317,5 @@ function buildStartState(mode: PartyMode, options: PartyOptions, seated: OnlineR
   });
   return createPartyGame(mode, names, options, Math.random, { fogged: true, botLevels: sorted.map((p) => (p.bot_level ?? undefined) as BotLevel | undefined) });
 }
-
-const LobbySeat = ({ player, canRemove, onRemove }: { player: OnlineRoomPlayer | undefined; canRemove: boolean; onRemove: () => void }) => {
-  const { t } = useLanguage();
-  const Icon = player ? (player.bot_level ? Bot : INPUT_ICONS[player.input_method]) : null;
-  return (
-    <div className={`flex min-h-[48px] items-center gap-2 rounded-xl border px-3 ${player ? "border-border bg-card" : "border-dashed border-border text-muted-foreground"}`}>
-      {Icon && <Icon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
-      <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{player ? player.name : t("party.online.openSeat")}</span>
-      {canRemove && (
-        <Button variant="ghost" size="icon" className="h-10 w-10 shrink-0" aria-label={t("party.removePlayer")} onClick={onRemove}><X className="h-4 w-4" /></Button>
-      )}
-    </div>
-  );
-};
 
 export default PartyOnlineRoom;

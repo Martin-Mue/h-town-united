@@ -1,4 +1,5 @@
-import { useState, useCallback, useEffect, lazy, Suspense } from "react";
+import { useState, useCallback, useEffect, useRef, lazy, Suspense } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Trophy, Play, RotateCcw, CheckCircle, Camera, PartyPopper, Undo2, Flame, Heart, PiggyBank, Clock, Flag, Medal, Target } from "lucide-react";
 import { DartLoaderIcon as Loader2 } from "@/components/icons/DartIcons";
 import DartScoreInput from "@/components/game/DartScoreInput";
@@ -26,6 +27,10 @@ import { Sparkline } from "@/components/stats/StatPrimitives";
 import { useToast } from "@/hooks/use-toast";
 import { useClubBranding } from "@/contexts/ClubBrandingContext";
 import { clubHasFeature } from "@/lib/planFeatures";
+import { useAuth } from "@/contexts/AuthContext";
+import { useOnlineRoom } from "@/hooks/useOnlineRoom";
+import { submitRoomProgress } from "@/lib/onlineRooms";
+import { TrainingDuelOpenRooms, TrainingDuelRoomScreen, TrainingDuelStandings, TrainingDuelStart } from "@/components/training/TrainingDuel";
 import {
   type TrainingDrill,
   TRAINING_DRILLS,
@@ -290,6 +295,16 @@ const TrainingPage = () => {
   // Practice streak (see recordPracticeDay's own doc comment) — loaded once up front so it's
   // already there to show even before the player finishes their first drill of this session.
   const [streak, setStreak] = useState<StreakState | null>(() => loadStreak());
+
+  // Online duel: /training?room=<id> is a room in which everybody plays the same drill on their own device
+  // (keypad or camera) and the room shows the standings live (see components/training/TrainingDuel).
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const { user } = useAuth();
+  const duelId = searchParams.get("room");
+  const duel = useOnlineRoom(duelId ?? undefined, user?.id);
+  const duelActive = duel.room?.kind === "training" && duel.room.status === "active";
+  const duelStartedFor = useRef<string | null>(null);
 
   // Shanghai Round the Clock: brief visible feedback the instant progress becomes unrecoverable,
   // instead of only a silent state reset the player might not notice until the next dart.
@@ -1148,7 +1163,35 @@ const TrainingPage = () => {
     setUndoStack((prev) => prev.slice(0, -1));
   };
 
+  // Duel: as soon as the host starts the room, every device starts the same drill with the same settings.
+  const duelRoom = duel.room;
+  useEffect(() => {
+    if (!duelActive || !duelRoom || drillState || duelStartedFor.current === duelRoom.id) return;
+    const drill = TRAINING_DRILLS.find((d) => d.id === duelRoom.game);
+    if (!drill) return;
+    duelStartedFor.current = duelRoom.id;
+    const config = (duelRoom.config as { drillConfig?: DrillConfig }).drillConfig ?? {};
+    setDrillConfig(config);
+    setSelectedDrill(drill);
+    startDrill(drill, config);
+    // startDrill is a plain function of this component; the room id guard above makes this run once per room
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [duelActive, duelRoom, drillState]);
+
+  // Duel: report this device's progress (a moment after the last dart) and, once done, the final result; the
+  // final report is repeated every few seconds until the room confirms it, in case a request got lost.
+  useEffect(() => {
+    if (!duelId || !duelActive || !drillState || !selectedDrill) return;
+    const candidate = drillState.finished ? computeRecordCandidate(selectedDrill.id, drillState, t) : null;
+    const data = { darts: drillState.dartsThrown, hits: drillState.hits, value: candidate?.value ?? null, higherIsBetter: candidate?.higherIsBetter ?? false, label: candidate?.label ?? "" };
+    const send = () => { void submitRoomProgress(duelId, data, drillState.finished).catch(() => undefined); };
+    const timer = window.setTimeout(send, drillState.finished ? 0 : 400);
+    const repeat = drillState.finished ? window.setInterval(send, 5000) : undefined;
+    return () => { window.clearTimeout(timer); if (repeat) window.clearInterval(repeat); };
+  }, [duelId, duelActive, drillState, selectedDrill, t]);
+
   const exitDrill = () => {
+    if (duelId) navigate("/training", { replace: true });
     setDrillState(null);
     setSelectedDrill(null);
     setUndoStack([]);
@@ -1161,6 +1204,11 @@ const TrainingPage = () => {
   const restartDrill = () => {
     if (selectedDrill) startDrill(selectedDrill);
   };
+
+  // Duel room without a running drill: lobby, closed room or the final table.
+  if (duelId && !drillState) {
+    return <TrainingDuelRoomScreen room={duel} userId={user?.id} onLeave={() => navigate("/training", { replace: true })} />;
+  }
 
   // ─── ACTIVE DRILL VIEW ────────────────────────────
   if (selectedDrill && drillState) {
@@ -1234,6 +1282,8 @@ const TrainingPage = () => {
             </>
           )}
         />
+
+        {duelId && <TrainingDuelStandings room={duel} myUserId={user?.id} />}
 
         {/* Drill finished — result screen */}
         {drillState.finished && (() => {
@@ -1897,6 +1947,10 @@ const TrainingPage = () => {
           </section>
         )}
 
+        {selectedDrill.id !== "bull-control" && (
+          <TrainingDuelStart drillId={selectedDrill.id} drillConfig={drillConfig as Record<string, unknown>} onOpened={(id) => navigate(`/training?room=${id}`)} />
+        )}
+
         <div className="mt-auto pt-2">
           <TrainingActionButton variant="primary" size="lg" className="w-full" onClick={() => startDrill(selectedDrill)}>
             <Play className="fill-current" aria-hidden="true" /> {t("training.startTraining")}
@@ -1933,6 +1987,8 @@ const TrainingPage = () => {
           }
         }}
       />
+
+      <TrainingDuelOpenRooms onOpen={(id) => navigate(`/training?room=${id}`)} />
 
       <section className="flex flex-col gap-2.5">
         <TrainingSectionLabel trailing={filteredDrills.length}>{t("training.drillsHeading")}</TrainingSectionLabel>
