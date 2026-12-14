@@ -24,7 +24,7 @@ import { spreadForAverage, throwAimedDart } from "@/utils/botAim";
  * (configForAverage/TIER_ANCHORS), just evaluated further along it — no new "realism" was
  * invented, every level just got measurably more accurate:
  *   easy      (Lucky Luke)  scoring-only ≈ 37.0, REAL full-leg avg ≈ 34, range 30-40
- *   medium    (Robin Hood)  scoring-only ≈ 49.5, REAL full-leg avg ≈ 45, range 40-55
+ *   medium    (Robin Hood)  scoring-only ≈ 49.5, REAL full-leg avg ≈ 41, range 36-46 (lowered 2026-12-14, was 44-55)
  *   hard      (The Machine) scoring-only ≈ 59.6, REAL full-leg avg ≈ 55, range 55-65
  *   elite     (Dart Vader)  scoring-only ≈ 76.6, REAL full-leg avg ≈ 70, range 67-87
  *   legendary (The Prodigy) scoring-only ≈ 98.1, REAL full-leg avg ≈ 90, range 88-100
@@ -85,8 +85,10 @@ const LEVEL_CONFIG: Record<BotLevel, LevelConfig> = {
  *  (small gaps/overlaps between neighbors are harmless: configForAverage interpolates continuously
  *  across the whole curve regardless of where any one level's own roll range starts or ends). */
 export const BOT_LEVEL_RANGES: Record<BotLevel, [number, number]> = {
-  easy: [32, 42],
-  medium: [44, 55],
+  // 2026-12-14: Robin Hood (medium) was still too strong for the club (44-55 played like a decent league player),
+  // so medium came down to 36-46 and easy followed so the ladder keeps its order.
+  easy: [28, 38],
+  medium: [36, 46],
   hard: [55, 65],
   elite: [67, 87],
   legendary: [88, 100],
@@ -288,6 +290,32 @@ export interface BotVisitResult {
   checkedOut: boolean;
 }
 
+/** What a bot aims at with `rem` points left: T20 while far away, the checkout route near the end (also used by the Gotcha party game). */
+export function x01AimFor(rem: number, outRule: OutRule, gotIn = true): { base: number; multiplier: 1 | 2 | 3 } {
+  let base = 20;
+  let multiplier: 1 | 2 | 3 = 3;
+  if (!gotIn) {
+    // Not in yet: every dart aims at a double until one lands, ignoring normal checkout strategy.
+    base = rem <= 40 && rem % 2 === 0 && rem > 0 ? rem / 2 : 20;
+    multiplier = 2;
+  } else if (rem <= (outRule === "master" ? 180 : 170)) {
+    // Master Out: the shortest finish, which may end on a treble (60 = T20) and reaches up to 180.
+    const route = outRule === "master" ? finishRoute(rem, "master") : getCheckoutSuggestion(rem);
+    if (route && route.length > 0) {
+      const seg = parseRouteSegment(route[0]);
+      base = seg.baseValue;
+      multiplier = seg.multiplier;
+    } else if (rem <= 40 && rem % 2 === 0 && rem > 0) {
+      base = rem / 2;
+      multiplier = 2;
+    } else if (rem < 60) {
+      base = Math.min(20, Math.max(1, rem - 2));
+      multiplier = 1;
+    }
+  }
+  return { base, multiplier };
+}
+
 export function simulateBotVisit(remaining: number, outRuleOrDoubleOut: boolean | OutRule, level: BotLevel | LevelConfig, mustDoubleIn = false): BotVisitResult {
   const cfg = typeof level === "string" ? levelConfig(level) : level;
   const outRule: OutRule = typeof outRuleOrDoubleOut === "string" ? outRuleOrDoubleOut : outRuleOrDoubleOut ? "double" : "single";
@@ -296,28 +324,7 @@ export function simulateBotVisit(remaining: number, outRuleOrDoubleOut: boolean 
   let gotIn = !mustDoubleIn;
 
   for (let i = 0; i < 3; i++) {
-    let targetBase = 20;
-    let targetMultiplier: 1 | 2 | 3 = 3;
-
-    if (!gotIn) {
-      // Not in yet: every dart aims at a double until one lands, ignoring normal checkout strategy.
-      targetBase = rem <= 40 && rem % 2 === 0 && rem > 0 ? rem / 2 : 20;
-      targetMultiplier = 2;
-    } else if (rem <= (outRule === "master" ? 180 : 170)) {
-      // Master Out: the shortest finish, which may end on a treble (60 = T20) and reaches up to 180.
-      const route = outRule === "master" ? finishRoute(rem, "master") : getCheckoutSuggestion(rem);
-      if (route && route.length > 0) {
-        const seg = parseRouteSegment(route[0]);
-        targetBase = seg.baseValue;
-        targetMultiplier = seg.multiplier;
-      } else if (rem <= 40 && rem % 2 === 0 && rem > 0) {
-        targetBase = rem / 2;
-        targetMultiplier = 2;
-      } else if (rem < 60) {
-        targetBase = Math.min(20, Math.max(1, rem - 2));
-        targetMultiplier = 1;
-      }
-    }
+    const { base: targetBase, multiplier: targetMultiplier } = x01AimFor(rem, outRule, gotIn);
 
     const dart = simulateDart(targetBase, targetMultiplier, cfg);
     darts.push(dart);

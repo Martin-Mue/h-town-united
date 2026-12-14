@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
-  applyPartyDart, createPartyGame, currentPartyTarget, drawKillerNumbers, passPartyTurn, toPartyDart,
-  CLOCK_TARGETS, HALVE_IT_START, HALVE_IT_TARGETS, SHANGHAI_ROUNDS, type PartyState,
+  applyPartyDart, canPlaceShip, createPartyGame, currentPartyTarget, drawKillerNumbers, passPartyTurn, randomFleet, seaCell, shipSegments, shipsAfloat, toPartyDart, totalRounds, BATTLESHIP_FLEET,
+  CLOCK_TARGETS, DEFAULT_PARTY_OPTIONS, HALVE_IT_START, HALVE_IT_TARGETS, SHANGHAI_ROUNDS, type PartyState,
 } from "./partyGames";
 
 /** Throws a list of [number, multiplier] darts one after the other. */
@@ -107,7 +107,7 @@ describe("Halve-It", () => {
 });
 
 describe("Killer", () => {
-  const start = () => createPartyGame("killer", ["A", "B", "C"], { lives: 2, killerZone: "double" }, fixedNumbers);
+  const start = () => createPartyGame("killer", ["A", "B", "C"], { ...DEFAULT_PARTY_OPTIONS, lives: 2, killerZone: "double" }, fixedNumbers);
 
   it("gives every player a different number", () => {
     const numbers = drawKillerNumbers(8);
@@ -144,7 +144,7 @@ describe("Killer", () => {
   });
 
   it("with the easy rule any hit on the number counts", () => {
-    const s = play(createPartyGame("killer", ["A", "B"], { lives: 3, killerZone: "any" }, fixedNumbers), [[1, 1], [2, 3], miss]);
+    const s = play(createPartyGame("killer", ["A", "B"], { ...DEFAULT_PARTY_OPTIONS, lives: 3, killerZone: "any" }, fixedNumbers), [[1, 1], [2, 3], miss]);
     expect(s.players[0].isKiller).toBe(true);
     expect(s.players[1].lives).toBe(2);
   });
@@ -152,5 +152,132 @@ describe("Killer", () => {
   it("shows the own number first and the others once a killer", () => {
     expect(currentPartyTarget(start())).toEqual({ kind: "ownNumber", value: 1 });
     expect(currentPartyTarget(applyPartyDart(start(), 1, 2))).toEqual({ kind: "others" });
+  });
+});
+
+describe("Battleship", () => {
+  // A has the ship 20-1-18 and 4-13, B has 6-10-15.
+  const fleets = [[[20, 1, 18], [4, 13]], [[6, 10, 15]]];
+  const start = () => createPartyGame("battleship", ["A", "B"], DEFAULT_PARTY_OPTIONS, Math.random, { fleets });
+
+  it("a ship covers neighbouring numbers of the board, clockwise", () => {
+    expect(shipSegments(20, 3)).toEqual([20, 1, 18]);
+    expect(shipSegments(5, 3)).toEqual([5, 20, 1]);
+    expect(canPlaceShip([[20, 1]], shipSegments(18, 2))).toBe(true);
+    expect(canPlaceShip([[20, 1]], shipSegments(5, 3))).toBe(false);
+  });
+
+  it("a random fleet has every ship on free numbers", () => {
+    for (let i = 0; i < 50; i++) {
+      const fleet = randomFleet();
+      expect(fleet.map((s) => s.length)).toEqual(BATTLESHIP_FLEET);
+      expect(new Set(fleet.flat()).size).toBe(BATTLESHIP_FLEET.reduce((a, b) => a + b, 0));
+    }
+  });
+
+  it("reports water, a hit and a sunk ship, and a number can be shot at only once", () => {
+    let s = applyPartyDart(start(), 3, 1);
+    expect(s.lastEvent).toEqual({ kind: "water", segment: 3 });
+    s = applyPartyDart(s, 6, 3);
+    expect(s.lastEvent).toEqual({ kind: "hit", segment: 6 });
+    expect(seaCell(s, 6)).toBe("hit");
+    s = applyPartyDart(s, 6, 1); // third dart: wasted, 6 was shot at already
+    expect(s.lastEvent).toEqual({ kind: "again", segment: 6 });
+    expect(s.shots).toEqual([3, 6]);
+    s = play(s, [[10, 1]]);
+    expect(s.players[1].out).toBe(false);
+    s = play(s, [[15, 2]]);
+    expect(s.players[1].out).toBe(true);
+  });
+
+  it("a ship goes down when all its numbers were hit, and the last player with a ship wins", () => {
+    const s = play(start(), [[6, 1], [10, 1], [15, 1]]);
+    expect(s.lastEvent).toEqual({ kind: "sunk", segment: 15 });
+    expect(seaCell(s, 10)).toBe("sunk");
+    expect(s.finished).toBe(true);
+    expect(s.winners).toEqual([0]);
+    expect(s.players[1].out).toBe(true);
+  });
+
+  it("hits on the own ship count against the shooter and a bust fleet takes the turn away", () => {
+    let s = play(start(), [[4, 1], [13, 1], miss]);
+    expect(shipsAfloat(s.players[0], s.shots)).toBe(2 - 1);
+    expect(s.current).toBe(1);
+    s = play(s, [[20, 1], [1, 1], [18, 1]]);
+    expect(s.finished).toBe(true);
+    expect(s.winners).toEqual([1]);
+  });
+
+  it("when the last ships of everybody sink with one dart nobody wins alone", () => {
+    const shared = createPartyGame("battleship", ["A", "B"], DEFAULT_PARTY_OPTIONS, Math.random, { fleets: [[[20]], [[20]]] });
+    const s = applyPartyDart(shared, 20, 1);
+    expect(s.finished).toBe(true);
+    expect(s.winners).toEqual([0, 1]);
+  });
+});
+
+describe("Bermuda", () => {
+  it("has 13 rounds from the 12 to the bullseye and starts on 0", () => {
+    const s = createPartyGame("bermuda", ["A", "B"]);
+    expect(totalRounds("bermuda")).toBe(13);
+    expect(s.players[0].score).toBe(0);
+    expect(currentPartyTarget(s)).toEqual({ kind: "number", value: 12 });
+  });
+
+  it("adds hits, halves a round without a hit and tells outer bull from bullseye", () => {
+    let s = play(createPartyGame("bermuda", ["A", "B"]), [[12, 3], [12, 1], miss]); // 36 + 12
+    expect(s.players[0].score).toBe(48);
+    s = play(s, [miss, miss, miss]); // B hits nothing: 0 stays 0
+    s = play(s, [[13, 1], miss, miss]);
+    expect(s.players[0].score).toBe(61);
+    s = play(s, [miss, miss, miss]);
+    s = play(s, [miss, miss, miss]); // A in round 3 (14): halved
+    expect(s.players[0].score).toBe(31);
+    const outer = createPartyGame("bermuda", ["A"]);
+    outer.round = 11;
+    expect(applyPartyDart(outer, 25, 1).players[0].score).toBe(25);
+    expect(applyPartyDart(outer, 50, 1).players[0].score).toBe(0);
+    outer.round = 12;
+    expect(applyPartyDart(outer, 50, 1).players[0].score).toBe(50);
+    expect(applyPartyDart(outer, 25, 1).players[0].score).toBe(0);
+  });
+});
+
+describe("Gotcha", () => {
+  const options = { ...DEFAULT_PARTY_OPTIONS, gotchaTarget: 101, gotchaOut: "double" as const };
+  const start = () => createPartyGame("gotcha", ["A", "B"], options);
+
+  it("counts up and sends a player back to 0 who is hit exactly", () => {
+    let s = play(start(), [[20, 1], miss, miss]); // A: 20
+    s = play(s, [[10, 2], [5, 1], miss]); // B: 20 then 25
+    expect(s.players[0].score).toBe(0); // A sent back at the moment B landed on 20
+    expect(s.players[1].score).toBe(25);
+    expect(s.players[1].turnDarts.length).toBe(3);
+  });
+
+  it("shows the sent-back players", () => {
+    let s = play(start(), [[20, 1]]);
+    s = play(passPartyTurn(s), [[20, 1]]);
+    expect(s.lastEvent).toEqual({ kind: "gotcha", names: ["A"] });
+  });
+
+  it("a bust throws the whole turn away and ends it", () => {
+    let s = play(start(), [[20, 3], [20, 3]]); // 120 > 101 after the second dart
+    expect(s.players[0].score).toBe(0);
+    expect(s.lastEvent).toEqual({ kind: "bust" });
+    expect(s.current).toBe(1);
+  });
+
+  it("needs a double to reach the target with double out and any dart with single out", () => {
+    const near = (rule: "double" | "single") => {
+      const s = createPartyGame("gotcha", ["A", "B"], { ...options, gotchaOut: rule });
+      s.players[0].score = 81;
+      return s;
+    };
+    expect(applyPartyDart(near("double"), 20, 1).players[0].score).toBe(81); // 101 as a single: bust
+    const won = applyPartyDart(near("double"), 10, 2);
+    expect(won.finished).toBe(true);
+    expect(won.winners).toEqual([0]);
+    expect(applyPartyDart(near("single"), 20, 1).finished).toBe(true);
   });
 });

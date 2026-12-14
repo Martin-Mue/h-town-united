@@ -1574,4 +1574,24 @@ export const CHANGELOG: ChangelogEntry[] = [
       tr: "Ayarlardan kendi Autodarts hesabını bağla ve tahtanla oyna – botlara karşı ve çevrimiçi de. Diğer oyuncular kendi girişlerini onaylar, yoksa misafir olarak oynar. Çevrimiçi maçlarda artık yerleşik sesli sohbet var.",
     },
   },
+  {
+    id: "2026-12-14-party-battleship",
+    date: "2026-12-14",
+    title: {
+      de: "Neue Party-Spiele: Schiffe versenken, Bermuda, Gotcha – auch gegen Bots",
+      en: "New party games: Battleship, Bermuda, Gotcha – also against bots",
+      fr: "Nouveaux jeux de soirée : Bataille navale, Bermuda, Gotcha – aussi contre des bots",
+      pl: "Nowe gry imprezowe: Statki, Bermuda, Gotcha – także z botami",
+      nl: "Nieuwe partyspellen: Zeeslag, Bermuda, Gotcha – ook tegen bots",
+      tr: "Yeni parti oyunları: Amiral battı, Bermuda, Gotcha – botlara karşı da",
+    },
+    description: {
+      de: "Schiffe versenken auf dem Dartboard (Schiffe liegen auf benachbarten Zahlen), Bermuda und Gotcha sind da. In allen Party-Spielen kannst du jetzt Bots mitspielen lassen. Robin Hood ist außerdem schwächer geworden.",
+      en: "Battleship on the dartboard (ships lie on neighbouring numbers), Bermuda and Gotcha are here. In all party games you can now let bots join in. Robin Hood has also become weaker.",
+      fr: "La bataille navale sur la cible (les navires occupent des numéros voisins), Bermuda et Gotcha sont là. Dans tous les jeux de soirée, des bots peuvent maintenant jouer avec vous. Robin Hood est aussi devenu plus faible.",
+      pl: "Statki na tarczy (statki leżą na sąsiednich liczbach), Bermuda i Gotcha są już dostępne. We wszystkich grach imprezowych mogą teraz grać boty. Robin Hood jest też słabszy.",
+      nl: "Zeeslag op het dartbord (schepen liggen op naburige getallen), Bermuda en Gotcha zijn er. In alle partyspellen kunnen nu bots meedoen. Robin Hood is ook zwakker geworden.",
+      tr: "Dart tahtasında Amiral battı (gemiler yan yana sayılarda durur), Bermuda ve Gotcha geldi. Tüm parti oyunlarında artık botlar da oynayabilir. Robin Hood da zayıfladı.",
+    },
+  },
 ];
