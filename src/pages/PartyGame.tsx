@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Bot, ChevronDown, Eye, EyeOff, Heart, Lock, LockOpen, Minus, Plus, Skull, Trophy, Undo2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -6,6 +6,12 @@ import DartScoreInput from "@/components/game/DartScoreInput";
 import ChoiceChip from "@/components/game/setup/ChoiceChip";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { usePlayers } from "@/hooks/usePlayers";
+import { useClubBranding } from "@/contexts/ClubBrandingContext";
+import { clubHasFeature } from "@/lib/planFeatures";
+import { loadAutodartsSources, type AutodartsSource, type AutodartsSources } from "@/lib/autodartsClient";
+import PartyInputPicker from "@/components/party/PartyInputPicker";
+import { connectedPartySources } from "@/lib/partyAutodarts";
+import type { DetectedDart } from "@/components/game/LiveCamera";
 import { useScreenWakeLock } from "@/hooks/useScreenWakeLock";
 import BattleshipPlacement from "@/components/party/BattleshipPlacement";
 import BattleshipRing, { BattleshipLegend, type RingEffect, type RingTone } from "@/components/party/BattleshipRing";
@@ -16,6 +22,7 @@ import BattleshipSettings from "@/components/party/BattleshipSettings";
 import GolfHoleView from "@/components/party/GolfHoleView";
 import VaultView from "@/components/party/VaultView";
 import type { BotLevel } from "@/types/game";
+const AutodartsLiveScore = lazy(() => import("@/components/game/AutodartsLiveScore"));
 import {
   allCells, applyPartyDart, cellLabel, createPartyGame, currentPartyTarget, golfTotal, isShipSunk, passPartyTurn, seaCell, totalRounds, turnLimit,
   CLOCK_TARGETS, DARTS_PER_TURN, DEFAULT_PARTY_OPTIONS, GOTCHA_TARGETS, MINIGOLF_HOLE_CHOICES, MINIGOLF_MAX_STROKES, PARTY_MODES, RING_LAYERS, SHANGHAI_ROUND_CHOICES, VAULT_LOCK_CHOICES,
@@ -36,6 +43,8 @@ interface PlayerSlot { name: string; bot?: BotLevel }
 interface Placement { names: string[]; botLevels: (BotLevel | undefined)[]; humans: number[]; at: number; fleets: string[][][] }
 /** Undo steps kept; each one is a copy of the small game state. */
 const UNDO_STEPS_KEPT = 90;
+/** The plain X01 lobby that carries the darts: a start score no party game can run down, no out rule. */
+const AUTODARTS_CARRIER_SCORE = 901;
 
 const dartLabel = (dart: PartyDart, missLabel: string): string =>
   dart.number === 0 ? missLabel : dart.number === 25 ? (dart.multiplier === 2 ? "Bull" : "25") : `${dart.multiplier === 3 ? "T" : dart.multiplier === 2 ? "D" : ""}${dart.number}`;
@@ -104,7 +113,29 @@ const PartyGame = () => {
   const [options, setOptions] = useState<PartyOptions>(DEFAULT_PARTY_OPTIONS);
   const [game, setGame] = useState<PartyState | null>(null);
   const [history, setHistory] = useState<PartyState[]>([]);
+  /** Changes with every new game, so every game gets its own Autodarts lobby. */
+  const [gameKey, setGameKey] = useState("party");
   useScreenWakeLock(!!game && !game.finished);
+
+  // Autodarts only delivers the darts (through a plain X01 lobby); the party game itself runs here.
+  const { clubId, club } = useClubBranding();
+  const autodartsAvailable = clubHasFeature(club?.plan_tier, "autodarts");
+  const [autodartsSources, setAutodartsSources] = useState<AutodartsSources>({ account: null, clubBoards: [] });
+  const [autodartsEnabled, setAutodartsEnabled] = useState(false);
+  const [autodartsSource, setAutodartsSource] = useState<AutodartsSource | null>(null);
+  const setupOpen = !game;
+  useEffect(() => {
+    if (!clubId || !autodartsAvailable || !setupOpen) return;
+    let cancelled = false;
+    loadAutodartsSources()
+      .then((sources) => { if (!cancelled) setAutodartsSources(sources); })
+      .catch((e) => console.warn("Autodarts sources unavailable", e));
+    return () => { cancelled = true; };
+  }, [clubId, autodartsAvailable, setupOpen]);
+  const partySources = connectedPartySources(autodartsSources);
+  const autodartsOffered = autodartsAvailable && partySources.length > 0;
+  const gameRef = useRef<PartyState | null>(null);
+  gameRef.current = game;
 
   const finalNames = (): string[] => {
     const raw = slots.map((s, i) => s.name.trim() || (s.bot ? t(BOT_NAME_KEYS[s.bot]) : `${t("stats.player")} ${i + 1}`));
@@ -113,6 +144,7 @@ const PartyGame = () => {
   const launch = (names: string[], botLevels: (BotLevel | undefined)[], fleets: string[][][]) => {
     setGame(createPartyGame(mode, names, options, Math.random, { fleets, botLevels }));
     setHistory([]);
+    setGameKey(`party-${Date.now()}`);
     setPlacement(null);
   };
   const start = () => {
@@ -126,6 +158,23 @@ const PartyGame = () => {
     if (!game || next === game) return;
     setHistory((prev) => [...prev.slice(-(UNDO_STEPS_KEPT - 1)), game]);
     setGame(next);
+  };
+  /** A visit from the board: the darts count for whoever is in turn, until the turn passes on or the game ends (darts left over are dropped). */
+  const applyVisit = (darts: DetectedDart[]) => {
+    const start = gameRef.current;
+    if (!start || start.finished) return;
+    const owner = start.current;
+    let state = start;
+    const steps: PartyState[] = [];
+    for (const dart of darts) {
+      if (state.finished || state.current !== owner || state.players[state.current].botLevel) break;
+      steps.push(state);
+      state = applyPartyDart(state, dart.baseValue, dart.multiplier);
+    }
+    if (steps.length === 0) return;
+    gameRef.current = state;
+    setHistory((prev) => [...prev, ...steps].slice(-UNDO_STEPS_KEPT));
+    setGame(state);
   };
   /** Undo goes back to the last moment a person was at the board, a bot would only throw the same turn again. */
   const lastHumanStep = history.map((s) => !s.players[s.current].botLevel).lastIndexOf(true);
@@ -361,6 +410,16 @@ const PartyGame = () => {
           )}
         </section>
 
+        {autodartsOffered && (
+          <PartyInputPicker
+            enabled={autodartsEnabled}
+            onEnabledChange={(on) => { setAutodartsEnabled(on); if (on && !autodartsSource) setAutodartsSource(partySources[0] ?? null); }}
+            sources={autodartsSources}
+            source={autodartsSource}
+            onSourceChange={setAutodartsSource}
+          />
+        )}
+
         <Button className="h-[52px] w-full rounded-[14px] text-base font-semibold" onClick={start}>{t("game.startGame")}</Button>
       </div>
     );
@@ -539,6 +598,22 @@ const PartyGame = () => {
               <ChevronDown className={`h-4 w-4 transition-transform ${padOpen ? "" : "rotate-180"}`} aria-hidden="true" />
               {t(padOpen ? "party.padHide" : "party.padShow")}
             </button>
+            {autodartsOffered && autodartsEnabled && autodartsSource && (
+              <Suspense fallback={null}>
+                <AutodartsLiveScore
+                  enabled={!game.finished}
+                  paused={botTurn}
+                  onClose={() => setAutodartsEnabled(false)}
+                  onRoundCommit={applyVisit}
+                  playerName={player.name}
+                  onRequestManualEntry={() => setPadOpen(true)}
+                  source={autodartsSource}
+                  legKey={gameKey}
+                  legPlayers={[autodartsSource.kind === "account" ? { kind: "host", name: "DartSpot" } : { kind: "guest", name: "DartSpot" }]}
+                  legConfig={{ baseScore: AUTODARTS_CARRIER_SCORE, doubleOut: false }}
+                />
+              </Suspense>
+            )}
             {padOpen && <DartScoreInput isDisabled={botTurn} onThrow={(value, multiplier) => advance(applyPartyDart(game, value, multiplier))} dartsThisRound={game.dartsThisTurn} />}
             <Button variant="outline" className="h-11 w-full rounded-xl" disabled={botTurn} onClick={() => advance(passPartyTurn(game))}>{t("game.nextPlayer")}</Button>
           </div>

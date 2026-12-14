@@ -1634,4 +1634,24 @@ export const CHANGELOG: ChangelogEntry[] = [
       tr: "Minigolf: her delik, top deliğe girene kadar sırayla vurduğun alanlardan (üçlü ve çiftli) oluşur. Kısayollar, rough ve su, üç zorluk, 3 ila 9 delik. Vault Cracker: gizli sayıları tahmin ederek kasanı aç, oyun daha yüksek ya da düşük der. İkisi de botlara karşı oynanabilir. Gotcha'ya da master out geldi.",
     },
   },
+  {
+    id: "2026-12-15-party-autodarts-input",
+    date: "2026-12-15",
+    title: {
+      de: "Party-Spiele mit Autodarts-Erkennung",
+      en: "Party games with Autodarts detection",
+      fr: "Jeux de soirée avec la détection Autodarts",
+      pl: "Gry imprezowe z wykrywaniem Autodarts",
+      nl: "Partyspellen met Autodarts-herkenning",
+      tr: "Autodarts algılamalı parti oyunları",
+    },
+    description: {
+      de: "Alle Party-Spiele können ihre Darts jetzt vom Autodarts-Board bekommen. Das Spiel läuft in DartSpot, in Autodarts wird kein Party-Spiel gestartet (das gibt es dort nur in der Bezahlversion). Wähle beim Start „Autodarts“ statt „Manuell“.",
+      en: "All party games can now take their darts from your Autodarts board. The game runs in DartSpot; no party game is started in Autodarts (it is paid-only there). Pick “Autodarts” instead of “Manual” at the start.",
+      fr: "Tous les jeux de soirée peuvent maintenant recevoir leurs fléchettes du board Autodarts. Le jeu tourne dans DartSpot, aucun jeu de soirée n’est lancé dans Autodarts (payant là-bas). Choisis « Autodarts » au lieu de « Manuel » au départ.",
+      pl: "Wszystkie gry imprezowe mogą teraz pobierać lotki z tarczy Autodarts. Gra działa w DartSpot, w Autodarts nie jest uruchamiana żadna gra imprezowa (tam tylko płatnie). Na starcie wybierz „Autodarts” zamiast „Ręcznie”.",
+      nl: "Alle partyspellen kunnen hun darts nu van het Autodarts-bord krijgen. Het spel draait in DartSpot, in Autodarts wordt geen partyspel gestart (daar alleen betaald). Kies bij de start „Autodarts” in plaats van „Handmatig”.",
+      tr: "Tüm parti oyunları artık oklarını Autodarts tahtasından alabilir. Oyun DartSpot’ta çalışır, Autodarts’ta parti oyunu başlatılmaz (orada yalnızca ücretli). Başlangıçta „Elle” yerine „Autodarts” seç.",
+    },
+  },
 ];
