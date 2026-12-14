@@ -48,8 +48,13 @@ describe("keeping the newest copy of a room", () => {
     expect(applyRoomBroadcast(same, { version: 2, state: { n: 9 }, turn_seat: 2, status: "active" })).toBe(same);
     expect(applyRoomBroadcast(null, { version: 5, state: {}, turn_seat: 0, status: "active" })).toBeNull();
   });
+  it("ignores a broadcast that skips ahead (nobody can push a made-up state)", () => {
+    const current = room({ version: 3 });
+    expect(applyRoomBroadcast(current, { version: 9999, state: { fake: true }, turn_seat: 0, status: "active" })).toBe(current);
+  });
   it("a finishing broadcast closes the room", () => {
-    expect(applyRoomBroadcast(room(), { version: 9, state: {}, turn_seat: 0, status: "finished" })?.status).toBe("finished");
+    const current = room();
+    expect(applyRoomBroadcast(current, { version: current.version + 1, state: {}, turn_seat: 0, status: "finished" })?.status).toBe("finished");
   });
 });
 

@@ -719,6 +719,12 @@ export function applyPartyDart(previous: PartyState, baseValue: number, multipli
 
 /** Ends the turn early, counting the darts not thrown as misses (the "next player" button). */
 export function passPartyTurn(previous: PartyState): PartyState {
+  if (previous.mode === "minigolf" && !previous.finished) {
+    // A missed dart in minigolf is water and costs strokes; handing over the turn must not.
+    const state: PartyState = { ...previous, players: previous.players.map((p) => ({ ...p, turnDarts: [...p.turnDarts] })), lastEvent: null, lastHoleScores: null };
+    endTurn(state);
+    return state;
+  }
   let state = previous;
   const thrower = previous.current;
   const round = previous.round;

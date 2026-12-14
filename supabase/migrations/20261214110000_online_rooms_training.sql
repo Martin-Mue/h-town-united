@@ -69,7 +69,9 @@ begin
   insert into public.online_room_progress (room_id, seat, data, finished, updated_at)
     values (_room_id, v_seat, coalesce(_data, '{}'::jsonb), coalesce(_finished, false), now())
     on conflict (room_id, seat) do update
-      set data = excluded.data, finished = online_room_progress.finished or excluded.finished, updated_at = now();
+      set data = excluded.data, finished = excluded.finished, updated_at = now()
+      -- A finished run is final: nobody can improve the reported result afterwards.
+      where not online_room_progress.finished;
   update public.online_rooms set updated_at = now() where id = _room_id;
   select count(*) into v_open
     from public.online_room_players p

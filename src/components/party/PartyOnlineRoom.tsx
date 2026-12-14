@@ -16,11 +16,11 @@ import { INPUT_ICONS } from "@/components/party/inputIcons";
 import PartyPlayScreen from "@/components/party/PartyPlayScreen";
 import type { DetectedDart } from "@/components/game/LiveCamera";
 import {
-  ROOM_IDLE_ABORT_SECONDS, StaleRoomError, abortIdleRoom, addRoomBot, beginRoom, leaveRoom, loadRoomPlayers, probeRoomShot, removeRoomSeat, setRoomInput, setRoomSecret, startRoom,
+  ROOM_IDLE_ABORT_SECONDS, StaleRoomError, abortIdleRoom, addRoomBot, beginRoom, leaveRoom, probeRoomShot, removeRoomSeat, setRoomInput, setRoomSecret, startRoom,
   type OnlineRoomPlayer,
 } from "@/lib/onlineRooms";
 import type { BotLevel } from "@/types/game";
-import { createPartyGame, turnLimit, DEFAULT_PARTY_OPTIONS, type PartyMode, type PartyOptions, type PartyState, type ShotReport } from "@/utils/partyGames";
+import { createPartyGame, passPartyTurn, turnLimit, DEFAULT_PARTY_OPTIONS, type PartyMode, type PartyOptions, type PartyState, type ShotReport } from "@/utils/partyGames";
 import { throwPartyBotDart } from "@/utils/partyBot";
 import { applyPartyDartOnline, createPartySecret, maskPartyState, partyNeedsSecrets, revealAllSeats, unmaskSeat, type PartySecret } from "@/utils/partyOnline";
 
@@ -88,9 +88,9 @@ const PartyOnlineRoom = ({ roomId }: { roomId: string }) => {
   const startFromLobby = async () => {
     setBusy(true);
     try {
+      // The room closes for newcomers and everybody counts as ready (games without secrets) or lays down a secret;
+      // the effect above then starts the game once all seats are ready.
       await beginRoom(roomId, needsSecrets);
-      const seated = await loadRoomPlayers(roomId);
-      if (!needsSecrets) await startRoom(roomId, buildStartState(mode, options, seated), 0);
       await refresh();
     } catch (e) { fail(e); } finally { setBusy(false); }
   };
@@ -100,7 +100,7 @@ const PartyOnlineRoom = ({ roomId }: { roomId: string }) => {
   const fetchReport = useCallback(async (cell: string, shotsBefore: string[]): Promise<ShotReport> => (await probeRoomShot(roomId, cell, shotsBefore)) as ShotReport, [roomId]);
 
   /** Applies darts for the seat in turn (this device's own seat or a bot of the host) and sends the result. */
-  const playDarts = useCallback(async (darts: Dart[]) => {
+  const playDarts = useCallback(async (darts: Dart[], handOver = false) => {
     if (!room || !state || state.finished || busyRef.current) return;
     const seat = state.current;
     if (!mySeats.includes(seat)) return;
@@ -108,10 +108,14 @@ const PartyOnlineRoom = ({ roomId }: { roomId: string }) => {
     setBusy(true);
     try {
       let next: PartyState = state;
-      for (const dart of darts) {
-        if (next.finished || next.current !== seat) break;
-        const view = unmaskSeat(next, seat, secrets[seat] as PartySecret | undefined);
-        next = maskPartyState(await applyPartyDartOnline(view, dart.baseValue, dart.multiplier, fetchReport, Math.floor(Math.random() * 2 ** 31)));
+      if (handOver) {
+        next = maskPartyState(passPartyTurn(unmaskSeat(state, seat, secrets[seat] as PartySecret | undefined)));
+      } else {
+        for (const dart of darts) {
+          if (next.finished || next.current !== seat) break;
+          const view = unmaskSeat(next, seat, secrets[seat] as PartySecret | undefined);
+          next = maskPartyState(await applyPartyDartOnline(view, dart.baseValue, dart.multiplier, fetchReport, Math.floor(Math.random() * 2 ** 31)));
+        }
       }
       if (next === state) return;
       await submitState(room.version, next, next.current, next.finished);
@@ -127,10 +131,7 @@ const PartyOnlineRoom = ({ roomId }: { roomId: string }) => {
   const playDartsRef = useRef(playDarts);
   playDartsRef.current = playDarts;
 
-  const passTurn = () => {
-    if (!state) return;
-    void playDarts(Array.from({ length: Math.max(1, turnLimit(state) - state.dartsThisTurn) }, () => ({ baseValue: 0, multiplier: 1 })));
-  };
+  const passTurn = () => { void playDarts([], true); };
 
   // The host's device throws for the bots.
   const botSeatLevel = state && !state.finished ? state.players[state.current].botLevel : undefined;

@@ -392,6 +392,14 @@ describe("Minigolf", () => {
     expect(applyPartyDart(start(), 12, 2).lastEvent).toMatchObject({ result: "cup" });
   });
 
+  it("handing over the turn early costs no strokes", () => {
+    let s = applyPartyDart(start(), 20, 1);
+    s = passPartyTurn(s);
+    expect(s.current).toBe(1);
+    expect(s.players[0].strokes).toBe(1);
+    expect(s.dartsThisTurn).toBe(0);
+  });
+
   it("a player who has not holed after the stroke limit scores one more than the limit, and the game ends after the last hole", () => {
     let s = start();
     s = play(s, [[7, 1], [7, 1], [7, 1]]); // A: 3 strokes

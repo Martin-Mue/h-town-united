@@ -159,9 +159,13 @@ export function isNewerRoom(current: Pick<OnlineRoomRow, "version" | "updated_at
 /** A state pushed over the broadcast channel right after the database accepted it. */
 export interface RoomBroadcast { version: number; state: unknown; turn_seat: number | null; status: OnlineRoomStatus }
 
-/** Applies a broadcast to the room; broadcasts that are not newer than the room are ignored. */
+/**
+ * Applies a broadcast to the room. Only the very next version is taken: anybody in the club can send on the channel,
+ * so a message that skips ahead must not be able to push a made-up state (the database row catches up through the
+ * poll and the change feed instead).
+ */
 export function applyRoomBroadcast(room: OnlineRoomRow | null, msg: RoomBroadcast, now: Date = new Date()): OnlineRoomRow | null {
-  if (!room || msg.version <= room.version) return room;
+  if (!room || msg.version !== room.version + 1) return room;
   return { ...room, state: msg.state, version: msg.version, turn_seat: msg.turn_seat, status: msg.status, updated_at: now.toISOString() };
 }
 

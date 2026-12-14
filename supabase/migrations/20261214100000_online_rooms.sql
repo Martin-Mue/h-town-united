@@ -156,6 +156,15 @@ begin
   return v_id;
 end; $$;
 
+-- Der kleinste freie Platz eines Raums (auch Lücken, die ein entfernter Platz hinterlässt); null = voll.
+create or replace function public.online_room_free_seat(_room_id uuid, _max_seats int)
+returns int language sql stable set search_path = public as $$
+  select min(s) from generate_series(0, _max_seats - 1) s
+  where not exists (select 1 from public.online_room_players p where p.room_id = _room_id and p.seat = s);
+$$;
+revoke all on function public.online_room_free_seat(uuid, int) from public, anon;
+grant execute on function public.online_room_free_seat(uuid, int) to authenticated;
+
 -- Dem Raum beitreten (nur solange er in der Lobby ist und Platz hat).
 create or replace function public.join_online_room(_room_id uuid, _my_name text)
 returns int
@@ -173,8 +182,8 @@ begin
   end if;
   select seat into v_seat from public.online_room_players where room_id = _room_id and user_id = v_me;
   if found then return v_seat; end if;
-  select coalesce(max(seat) + 1, 0) into v_seat from public.online_room_players where room_id = _room_id;
-  if v_seat >= v_room.max_seats then raise exception 'Room is full'; end if;
+  v_seat := public.online_room_free_seat(_room_id, v_room.max_seats);
+  if v_seat is null then raise exception 'Room is full'; end if;
   insert into public.online_room_players (room_id, seat, user_id, name)
     values (_room_id, v_seat, v_me, left(coalesce(nullif(btrim(_my_name), ''), 'Spieler'), 30));
   update public.online_rooms set updated_at = now() where id = _room_id;
@@ -205,8 +214,8 @@ declare v_room record; v_seat int;
 begin
   select * into v_room from public.online_rooms where id = _room_id and host_user_id = auth.uid() and status = 'lobby' for update;
   if not found then raise exception 'Only the host can change an open room'; end if;
-  select coalesce(max(seat) + 1, 0) into v_seat from public.online_room_players where room_id = _room_id;
-  if v_seat >= v_room.max_seats then raise exception 'Room is full'; end if;
+  v_seat := public.online_room_free_seat(_room_id, v_room.max_seats);
+  if v_seat is null then raise exception 'Room is full'; end if;
   insert into public.online_room_players (room_id, seat, name, bot_level)
     values (_room_id, v_seat, left(coalesce(nullif(btrim(_name), ''), 'Bot'), 30), coalesce(_level, 'medium'));
   update public.online_rooms set updated_at = now() where id = _room_id;
@@ -240,7 +249,8 @@ language plpgsql security definer set search_path = public as $$
 declare v_room record; v_player record;
 begin
   select * into v_room from public.online_rooms where id = _room_id and club_id = public.current_club_id();
-  if not found or v_room.status not in ('lobby', 'placing') then raise exception 'Secrets can only be set before the game starts'; end if;
+  -- Nur in der Vorbereitung: in der Lobby sind die Plätze noch nicht endgültig nummeriert (begin_online_room).
+  if not found or v_room.status <> 'placing' then raise exception 'Secrets can only be set while getting ready'; end if;
   select * into v_player from public.online_room_players where room_id = _room_id and seat = _seat;
   if not found then raise exception 'Seat not found'; end if;
   if v_player.user_id is distinct from auth.uid() and not (v_player.user_id is null and v_room.host_user_id = auth.uid()) then
@@ -252,7 +262,7 @@ begin
   update public.online_rooms set updated_at = now() where id = _room_id;
 end; $$;
 
--- Gastgeber: aus der Lobby in die Vorbereitung (jeder legt sein Geheimnis ab) oder direkt ins Spiel.
+-- Gastgeber: aus der Lobby in die Vorbereitung (jeder legt sein Geheimnis ab; ohne Geheimnisse sind alle sofort bereit).
 -- Danach sind die Plätze durchnummeriert 0..n-1 ohne Lücke.
 create or replace function public.begin_online_room(_room_id uuid, _needs_secrets boolean)
 returns int
@@ -267,8 +277,9 @@ begin
   update public.online_room_players p set seat = (
     select count(*) from public.online_room_players q where q.room_id = p.room_id and q.seat < p.seat
   ) where p.room_id = _room_id;
-  update public.online_rooms set status = case when _needs_secrets then 'placing' else 'lobby' end, updated_at = now()
-    where id = _room_id;
+  -- Immer in die Vorbereitung: der Raum ist damit für Nachzügler zu. Ohne Geheimnisse sind alle gleich bereit.
+  update public.online_room_players set ready = not _needs_secrets where room_id = _room_id;
+  update public.online_rooms set status = 'placing', updated_at = now() where id = _room_id;
   return v_count;
 end; $$;
 
@@ -278,12 +289,10 @@ returns void
 language plpgsql security definer set search_path = public as $$
 declare v_room record; v_missing int;
 begin
-  select * into v_room from public.online_rooms where id = _room_id and host_user_id = auth.uid() and status in ('lobby', 'placing') for update;
+  select * into v_room from public.online_rooms where id = _room_id and host_user_id = auth.uid() and status = 'placing' for update;
   if not found then raise exception 'Only the host can start the game'; end if;
-  if v_room.status = 'placing' then
-    select count(*) into v_missing from public.online_room_players where room_id = _room_id and not ready;
-    if v_missing > 0 then raise exception 'Not everybody is ready'; end if;
-  end if;
+  select count(*) into v_missing from public.online_room_players where room_id = _room_id and not ready;
+  if v_missing > 0 then raise exception 'Not everybody is ready'; end if;
   update public.online_rooms
     set status = 'active', state = _state, turn_seat = _turn_seat, version = 1, updated_at = now()
     where id = _room_id;
